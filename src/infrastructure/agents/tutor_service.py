@@ -31,15 +31,25 @@ class TutorService:
 
     async def get_or_create_session(self, db_session: AsyncSession, session_id: str | None, user_id: str, exercise_id: str | None = None) -> TutorSession:
         if session_id:
-            stmt = select(TutorSession).where(TutorSession.id == session_id, TutorSession.user_id == user_id)
-            result = await db_session.execute(stmt)
-            tutor_session = result.scalars().first()
-            if tutor_session:
-                if not tutor_session.expires_at.tzinfo:
-                    tutor_session.expires_at = tutor_session.expires_at.replace(tzinfo=timezone.utc)
-                if tutor_session.expires_at > datetime.now(timezone.utc):
-                    return tutor_session
-        
+            # Check if session exists at all first to enforce ownership explicitly
+            stmt_exists = select(TutorSession).where(TutorSession.id == session_id)
+            result_exists = await db_session.execute(stmt_exists)
+            existing_session = result_exists.scalars().first()
+            
+            if existing_session:
+                if existing_session.user_id != user_id:
+                    raise PermissionError(f"Session {session_id} does not belong to user {user_id}")
+                
+                if not existing_session.expires_at.tzinfo:
+                    existing_session.expires_at = existing_session.expires_at.replace(tzinfo=timezone.utc)
+                if existing_session.expires_at > datetime.now(timezone.utc):
+                    return existing_session
+                else:
+                    # Expired session but belongs to user, let it fall through and create a new session
+                    # We will regenerate the session_id to avoid conflict on PK, or just reset it.
+                    # Actually, since ID is PK, we can't create a new one with same ID. We must return error or update.
+                    raise PermissionError(f"Session {session_id} is expired.")
+                    
         # Create new
         new_session = TutorSession(
             id=session_id or str(uuid.uuid4()),

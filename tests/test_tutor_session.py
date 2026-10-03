@@ -106,9 +106,8 @@ async def test_t12_session_authorization(tutor_service):
         # It won't find it, so it will attempt to create a NEW one with the same ID,
         # which will fail Primary Key constraint if the ID already exists, or it generates a new session id.
         # Wait, our code says `id=session_id or str(uuid4())`.
-        # So it will try to insert `session_id` and crash with IntegrityError.
-        from sqlalchemy.exc import IntegrityError
-        with pytest.raises(IntegrityError):
+        # So it will now throw PermissionError due to explicit authorization check.
+        with pytest.raises(PermissionError):
             await tutor_service.get_or_create_session(db, session_id, user_b)
 
 

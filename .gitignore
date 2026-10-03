@@ -33,3 +33,7 @@ ws_debug.log
 node_modules/
 dist/
 .npm
+
+# Database backups
+*.db.backup
+*.bak
