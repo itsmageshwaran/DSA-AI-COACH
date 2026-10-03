@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import TYPE_CHECKING
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, JSON
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.infrastructure.database.base import BaseModel
@@ -139,6 +139,10 @@ class Exercise(BaseModel):
     required_concept: Mapped[str | None] = mapped_column(String(255), nullable=True)  # e.g. "Hash Map + complement"
     difficulty_tier: Mapped[str | None] = mapped_column(String(50), nullable=True)  # "Basic" | "Intermediate" | "Advanced"
 
+    # LeetCode Companion Linking Metadata
+    leetcode_slug: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    leetcode_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
     lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id"), nullable=False)
 
     if TYPE_CHECKING:
@@ -170,6 +174,9 @@ class UserAchievement(BaseModel):
     """User earned achievements."""
 
     __tablename__ = "user_achievements"
+    __table_args__ = (
+        UniqueConstraint('user_id', 'achievement_id', name='uq_user_achievement'),
+    )
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     achievement_id: Mapped[str] = mapped_column(String(36), ForeignKey("achievements.id"), nullable=False)
@@ -205,12 +212,17 @@ class Progress(BaseModel):
     """User progress tracking per lesson."""
 
     __tablename__ = "progress"
+    __table_args__ = (
+        UniqueConstraint('user_id', 'lesson_id', name='uq_user_lesson_progress'),
+    )
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id"), nullable=False)
     completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_type: Mapped[str | None] = mapped_column(String(50), default="INTERNAL_EXECUTION", nullable=True)
+    source_platform: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     if TYPE_CHECKING:
         user: Mapped[User]
@@ -230,6 +242,8 @@ class Submission(BaseModel):
     code: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="pending", nullable=False)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_type: Mapped[str | None] = mapped_column(String(50), default="INTERNAL_EXECUTION", nullable=True)
+    source_platform: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     if TYPE_CHECKING:
         user: Mapped[User]
@@ -240,3 +254,21 @@ class Submission(BaseModel):
 
 
 
+
+
+class TutorSession(BaseModel):
+    """Persistent storage for real-time tutoring chat history."""
+
+    __tablename__ = "tutor_sessions"
+
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    exercise_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("exercises.id"), index=True, nullable=True)
+    messages_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+
+    if TYPE_CHECKING:
+        user: Mapped[User]
+        exercise: Mapped[Exercise | None]
+    else:
+        user = relationship("User")
+        exercise = relationship("Exercise")

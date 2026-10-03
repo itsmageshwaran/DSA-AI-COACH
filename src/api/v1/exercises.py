@@ -36,6 +36,7 @@ def _build_exercise_response(
     e: Exercise,
     concept_name: str | None,
     is_completed: bool,
+    verification_type: str | None = None
 ) -> ExerciseResponse:
     """Build a fully-populated ExerciseResponse from an ORM Exercise."""
     return ExerciseResponse(
@@ -47,6 +48,7 @@ def _build_exercise_response(
         difficulty=e.difficulty,
         concept_name=concept_name,
         is_completed=is_completed,
+        verification_type=verification_type,
         test_cases_json=e.test_cases_json,
         entrypoint=e.entrypoint,
         created_at=e.created_at,
@@ -54,6 +56,8 @@ def _build_exercise_response(
         company_tags=e.company_tags,
         required_concept=e.required_concept,
         difficulty_tier=e.difficulty_tier,
+        leetcode_slug=getattr(e, "leetcode_slug", None),
+        leetcode_url=getattr(e, "leetcode_url", None),
     )
 
 
@@ -72,13 +76,15 @@ async def list_exercises(
 
     # Fetch user progress
     prog_result = await db.execute(select(Progress).where(Progress.user_id == current_user.id))
-    completed_lesson_ids = {p.lesson_id for p in prog_result.scalars().all() if p.completed}
+    progress_records = prog_result.scalars().all()
+    completed_lesson_data = {p.lesson_id: p.verification_type for p in progress_records if p.completed}
 
     responses = []
     for e in exercises:
         concept_name = e.lesson.concept.name if e.lesson and e.lesson.concept else "General"
-        is_completed = e.lesson_id in completed_lesson_ids
-        responses.append(_build_exercise_response(e, concept_name, is_completed))
+        is_completed = e.lesson_id in completed_lesson_data
+        verification_type = completed_lesson_data.get(e.lesson_id)
+        responses.append(_build_exercise_response(e, concept_name, is_completed, verification_type))
     return responses
 
 
@@ -117,6 +123,8 @@ async def get_exercise(
             Progress.completed == True,
         )
     )
-    is_completed = prog_result.scalars().first() is not None
+    progress_record = prog_result.scalars().first()
+    is_completed = progress_record is not None
+    verification_type = progress_record.verification_type if progress_record else None
 
-    return _build_exercise_response(exercise, concept_name, is_completed)
+    return _build_exercise_response(exercise, concept_name, is_completed, verification_type)

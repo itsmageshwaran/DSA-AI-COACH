@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Send, CheckCircle2, XCircle, Loader2, Bot, Code2, Terminal, Clock, BookOpen, Lightbulb, ShieldAlert, Sparkles } from 'lucide-react';
+import { ArrowLeft, Play, Send, CheckCircle2, XCircle, Loader2, Bot, Code2, Terminal, BookOpen, Lightbulb, ExternalLink, Sparkles, ShieldAlert, Clock } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { executionApi } from '../services/execution';
 import type { ExecutionResult, ExecutionSubmitResponse } from '../services/execution';
 import { learningApi } from '../services/learning';
+import { useCompanionBridge } from '../services/useCompanionBridge';
 import { useTutorWebSocket } from '../features/auth/useTutorWebSocket';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -24,6 +25,7 @@ export function ProblemWorkspacePage() {
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionResult, setExecutionResult] = useState<ExecutionResult | null>(null);
   const [hintIndex, setHintIndex] = useState(0);
+  const [mobileTab, setMobileTab] = useState<'problem' | 'editor' | 'right'>('editor');
 
   const { messages, status: wsStatus, requestReview, askAction, isStreaming } = useTutorWebSocket(problemId || 'unknown');
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -37,6 +39,13 @@ export function ProblemWorkspacePage() {
   const [problem, setProblem] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Companion Extension Bridge integration
+  const companion = useCompanionBridge({
+    currentProblem: problem,
+    code,
+    language: 'python',
+  });
 
   useEffect(() => {
     async function loadProblem() {
@@ -157,8 +166,6 @@ export function ProblemWorkspacePage() {
     requestReview(code, executionResult, problem.difficulty, problem.concept_name);
   };
 
-  // Mobile Tabs State
-  const [mobileTab, setMobileTab] = useState<'problem' | 'editor' | 'right'>('editor');
 
   if (isLoading) {
     return (
@@ -234,6 +241,20 @@ export function ProblemWorkspacePage() {
             >
               {problem.difficulty || 'Easy'}
             </Badge>
+            {problem.is_completed && (
+              <Badge 
+                variant="outline" 
+                className={cn(
+                  "hidden sm:inline-flex text-[11px] font-semibold shrink-0 gap-1",
+                  problem.verification_type === 'INTERNAL_EXECUTION' || problem.verification_type === 'AUTHORIZED_EXTERNAL_VERIFICATION'
+                    ? "text-blue-600 dark:text-blue-400 border-blue-500/30 bg-blue-500/10"
+                    : "text-purple-600 dark:text-purple-400 border-purple-500/30 bg-purple-500/10"
+                )}
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                {problem.verification_type === 'INTERNAL_EXECUTION' || problem.verification_type === 'AUTHORIZED_EXTERNAL_VERIFICATION' ? 'Internally Verified' : 'Externally Confirmed'}
+              </Badge>
+            )}
           </div>
         </div>
         
@@ -250,8 +271,38 @@ export function ProblemWorkspacePage() {
             <span>Ask AI Coach</span>
           </Button>
           
+          {/* LeetCode Companion Bridge Action */}
+          {problem.leetcode_url && (
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  companion.sendCodeToCompanion();
+                  companion.openOnLeetCode();
+                }}
+                className={cn(
+                  "gap-1.5 text-xs font-semibold h-8 sm:h-9 px-2.5 sm:px-3 transition-colors",
+                  companion.isConnected
+                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
+                    : "text-text-muted hover:text-text-primary"
+                )}
+                title={companion.isConnected ? "Companion Connected: Send code and open LeetCode" : "Open problem on LeetCode"}
+              >
+                <span
+                  className={cn(
+                    "w-2 h-2 rounded-full shrink-0",
+                    companion.isConnected ? "bg-emerald-500 animate-pulse" : "bg-text-muted/40"
+                  )}
+                />
+                <span className="hidden sm:inline">LeetCode</span>
+                <ExternalLink className="w-3.5 h-3.5 text-text-muted" />
+              </Button>
+            </div>
+          )}
+
           <div className="w-px h-4 bg-border mx-0.5 hidden sm:block"></div>
-          
+
           <Button 
             variant="secondary" 
             onClick={handleRun}
@@ -350,6 +401,75 @@ export function ProblemWorkspacePage() {
                     Click the <strong>Hints</strong> tab to reveal them progressively.
                   </p>
                 </div>
+              </div>
+            )}
+
+            {/* LeetCode Companion Linking Card */}
+            {problem.leetcode_url && (
+              <div className="mt-3 p-3 rounded-xl bg-surface-muted/50 border border-border flex items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "w-2 h-2 rounded-full shrink-0",
+                        companion.isConnected ? "bg-emerald-500" : "bg-text-muted/40"
+                      )}
+                    />
+                    <p className="text-xs font-semibold text-text-primary">
+                      LeetCode Linked
+                    </p>
+                    {companion.isConnected && (
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold px-1.5 py-0.2 bg-emerald-500/10 rounded">
+                        Companion Connected
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-text-muted truncate">
+                    {problem.leetcode_slug}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    companion.sendCodeToCompanion();
+                    companion.openOnLeetCode();
+                  }}
+                  className="text-xs font-semibold text-accent hover:underline flex items-center gap-1 shrink-0 cursor-pointer pt-0.5"
+                >
+                  <span>Open</span>
+                  <ExternalLink className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (confirm("Are you sure you want to mark this problem as completed via LeetCode?")) {
+                      try {
+                        await learningApi.submitExternalCompletion(problem.id, 'leetcode');
+                        setSubmissionResult({
+                          submission_id: 'external',
+                          exercise_id: problem.id,
+                          status: 'passed',
+                          execution: {
+                            success: true,
+                            execution_time_ms: 0,
+                            memory_used_kb: 0,
+                            test_results: []
+                          },
+                          progress_updated: true,
+                          new_achievements: []
+                        });
+                        // Emit a global event to refresh progress if needed
+                        window.dispatchEvent(new Event('progress-updated'));
+                      } catch (err) {
+                        console.error('Failed to mark as completed:', err);
+                      }
+                    }
+                  }}
+                  className="text-xs font-semibold text-emerald-500 hover:underline flex items-center gap-1 shrink-0 cursor-pointer pt-0.5 ml-3"
+                >
+                  <span>Mark Solved</span>
+                  <CheckCircle2 className="w-3 h-3" />
+                </button>
               </div>
             )}
           </div>

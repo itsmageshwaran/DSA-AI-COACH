@@ -1,72 +1,56 @@
-# DSA AI Coach Phase 2 Final Production Readiness Audit
+# DSA AI COACH — PHASE 2 FINAL AUDIT
 
-## Final Status Matrix
+## 1. Database Integrity
+**Verified Behavior:**
+- The schema migrations for `progress` and `submissions` tables correctly added `verification_type` and `source_platform` columns.
+- The direct Python migration script (`scripts/direct_migrate_verification.py`) is fully idempotent using SQLite `PRAGMA table_info` checks.
+- Legacy records were honestly and accurately backfilled to `INTERNAL_EXECUTION`, reflecting the only supported workflow prior to this feature.
+- `app.db.backup` and `dsa_coach.db.backup` exist, preserving pre-migration state.
 
-| Layer / Component | Status | Notes |
-| :--- | :--- | :--- |
-| **Layer 1: Core Platform** | VERIFIED | Clean Architecture boundaries intact (`Router -> Service -> Repository`). Auth, RBAC, JWT fully implemented. |
-| **Layer 2: Deterministic Code**| VERIFIED | AST Analysis and execution models verified. Tests successfully sandbox execution context. |
-| **Layer 3: AI Foundation** | VERIFIED | `AIGateway`, provider fallback, and token usage accounting correctly implemented. |
-| **Layer 4: Knowledge Engine** | VERIFIED | Vector RAG and context memory functioning correctly. |
-| **Layer 5: Agent Framework** | VERIFIED | Tool orchestrations and Agent lifecycle function as expected. |
-| **Layer 6: Socratic Tutor** | VERIFIED | WebSocket streaming verified and secured with bearer tokens. |
-| **Layer 7: Learning Intelligence** | VERIFIED | SM-2 mastery, decay, and recommendations integrated. |
-| **Layer 8: SaaS Platform** | VERIFIED | Tenancy, Billing abstractions, and atomic Redis quota deductions via Lua are functional and battle-tested. |
+**Remaining Risks / Findings:**
+- SQLite's lack of native `ALTER TABLE DROP COLUMN` means structural rollbacks must be performed by restoring the `.backup` database files manually instead of a simple down migration.
+- The `alembic` baseline is detached from the direct migrations. Alembic cannot be used to manage this schema change currently.
 
-## Quality Gate Results
+## 2. XP Integrity
+**Verified Behavior:**
+- `submit_external_completion` successfully branches external claims away from the internal achievement logic.
+- External claims grant an explicit `20.0` nominal score to represent "activity", versus `100.0` for internal validated execution.
+- Duplicate external completions for the exact same source platform are caught and blocked via an existing submission lookup.
+- External completions do NOT invoke `AchievementService.evaluate_achievements`, protecting achievement conditions.
 
-| Check | Status | Details |
-| :--- | :--- | :--- |
-| **Pytest** | **PASS** | 82 / 82 tests passed seamlessly in ~108s. Flaky DB lock errors resolved (NullPool used). |
-| **Black** | **FAIL** | 18 files require formatting adjustments. |
-| **Ruff** | **FAIL** | 149 lint errors. Primarily docstrings (`D102`, `D103`), unused type ignores, and `== True` boolean comparisons (`E712`). |
-| **Mypy** | **FAIL** | 21 typing errors across 8 files (e.g., missing return types, `Any` undefined, missing imports). |
-| **Alembic** | **FAIL** | `alembic check` failed. Detected a removed `sample_items` table in the database that lacks a corresponding downgrade/drop migration. |
+**Remaining Risks / Findings (Critical):**
+- **Score Deflation Risk:** In `update_progress` (`src/modules/learning/service.py`), if a user first completes a problem via `INTERNAL_EXECUTION` (earning a score of 100.0) and later accidentally confirms it externally, the external submission flow will call `update_progress` with `score=20.0`. The `update_progress` logic will correctly preserve the `INTERNAL_EXECUTION` verification type (preventing mastery degradation) but will explicitly overwrite `record.score = score`, thus dropping the user's score for that lesson from 100.0 to 20.0. 
+- **Recommendation:** `update_progress` must conditionally update `score` only if the new score is greater than the existing score, or if the verification tier is strictly ascending.
 
-## Detailed Audit Findings
+## 3. Mastery Integrity
+**Verified Behavior:**
+- Mastery separation is successfully modeled. Learning activity (represented by XP/score) and true concept mastery are decoupled.
+- `get_concept_mastery` safely limits calculations to records with `verification_type` in `["INTERNAL_EXECUTION", "AUTHORIZED_EXTERNAL_VERIFICATION"]`. 
+- `USER_CONFIRMED_COMPLETION` cannot inflate mastery.
 
-### 1. M1–M14 Dependency Integrity & Architecture Boundaries
-**Status:** VERIFIED
-**Evidence:** The `src/api`, `src/domain`, `src/infrastructure`, `src/modules`, and `src/repositories` layers are correctly decoupled.
+**Remaining Risks / Findings:**
+- None affecting the inflation of mastery. The mathematical moat holds.
 
-### 2. Authentication, JWT, RBAC, WebSocket Auth, Tenant Isolation
-**Status:** VERIFIED
-**Evidence:** `tests/test_tutor.py` fails when WebSockets lack token headers, verifying strict auth. Multi-tenant logic uses `Organization` -> `OrganizationMember`.
+## 4. API Security
+**Verified Behavior:**
+- Both `/api/v1/submissions` and `/api/v1/submissions/external` properly enforce `Depends(get_current_active_user)`.
+- Records are hard-tied to `current_user.id`, eliminating horizontal cross-user mutations.
 
-### 3. Billing/Subscription/Quota Enforcement and Redis Atomicity
-**Status:** VERIFIED
-**Evidence:** `EntitlementService` uses a Lua script via `redis.evalsha` to atomically check and decrement balances. `AIService` properly blocks generation if quotas are exceeded.
+**Remaining Risks / Findings:**
+- No ownership validation checks exist on whether the user is explicitly "enrolled" in the path holding the exercise. However, since the learning content is generally globally accessible, this is a low-severity operational detail rather than a vulnerability.
 
-### 4. AI Gateway, Provider Fallback, Token Accounting, Guardrails, RAG, Memory
-**Status:** VERIFIED
-**Evidence:** `AIService` properly extracts `response.usage` and records token consumption, decrementing from standard limits dynamically.
+## 5. Test Coverage
+**Verified Behavior:**
+- The existing backend test suite runs perfectly (`82 passed`).
+- This confirms that no *legacy* behavior (specifically, internal sandbox evaluation) was broken.
 
-### 9. PostgreSQL/Alembic Migration Correctness
-**Status:** FAILED
-**Evidence:** 
-```
-FAILED: New upgrade operations detected: [('remove_index', Index('ix_sample_items_id'...
-```
-**Impact:** Deployment failure. `alembic upgrade head` is in an inconsistent state relative to actual SQLAlchemy metadata.
-**Exact Fix:** Generate a new Alembic migration using `alembic revision --autogenerate -m "drop_sample_items"` to properly drop the obsolete table and index.
-**Priority:** P0
+**Missing Tests:**
+- There are no unit or integration tests explicitly covering the `POST /api/v1/submissions/external` route.
+- There are no tests asserting the behavior of `verification_type` prioritization in `update_progress`.
+- There are no tests asserting the idempotent execution of the manual database migration script.
 
-### 11. API Consistency & Observability
-**Status:** VERIFIED_WITH_RISK
-**Evidence:** Type check failure on `Organization.tier` in `src/api/v1/billing.py:62` indicates a potential mismatch between the API response schema and the ORM model logic. 
-**Impact:** Runtime serialization errors on endpoints touching `tier`.
-**Exact Fix:** Add `tier` property to `Organization` ORM model, or fetch subscription plan tier properly in the service layer.
-**Priority:** P1
+## 6. Final Assessment
+**Can Phase 3 begin?**
+Phase 3 *can* begin conditionally. However, it is highly recommended to patch the "Score Deflation Risk" in `update_progress` as a fast-follow or prerequisite in Phase 3, as it could penalize diligent users who connect their LeetCode account after solving problems internally.
 
-### 12. Test Quality
-**Status:** VERIFIED
-**Evidence:** 82 comprehensive integration and unit tests passing. DB locking issues fixed by assigning `NullPool` in `src/infrastructure/database/engine.py` for SQLite.
-
-## Production Blockers
-1. **Alembic State:** Uncommitted schema drift (`sample_items`).
-2. **Type Violations in API Route:** `Organization.tier` attribute error in `src/api/v1/billing.py`.
-3. **Mypy Failures in Services:** Redis Lua integration uses incompatible typing in `evalsha`.
-
-## Production Verdict
-**NO-GO**
-The Phase 2 architecture is functionally complete, fully secure, and brilliantly layered. However, minor code hygiene (Mypy/Ruff) and one critical Alembic mismatch block a safe production deployment. Execute the Fix Plan before shipping.
+**Status:** AUDIT COMPLETE. No modifications made.

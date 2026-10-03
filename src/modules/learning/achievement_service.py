@@ -25,12 +25,12 @@ class AchievementService:
         if not all_achievements:
             return [] # No achievements defined
             
-        # 3. Fetch user submissions
+        # 3. Fetch unique user exercise completions
         sub_result = await uow.session.execute(
-            select(Submission).where(Submission.user_id == user_id, Submission.status == "passed")
+            select(Submission.exercise_id).where(Submission.user_id == user_id, Submission.status == "passed")
         )
-        passed_submissions = list(sub_result.scalars().all())
-        passed_count = len(passed_submissions)
+        passed_exercises = set(sub_result.scalars().all())
+        passed_count = len(passed_exercises)
         
         # Evaluate specific rules
         for ach in all_achievements:

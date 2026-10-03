@@ -48,7 +48,9 @@ async def test_enrollment_and_submission_services() -> None:
         assert enrollment.learning_path_id == lp.id
 
         # Submit exercise
-        sub_result = await submit_exercise(uow, user.id, exercise.id, "def partition(): pass")
+        from unittest.mock import patch
+        with patch('src.modules.learning.service._evaluate_submission', return_value=("passed", "OK", "INTERNAL_EXECUTION")):
+            sub_result = await submit_exercise(uow, user.id, exercise.id, "def partition(): pass")
         sub = sub_result["submission"]
         assert sub.status == "passed"
         

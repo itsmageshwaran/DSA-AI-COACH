@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DSA AI Coach Companion</title>
+  <style>
+    body {
+      width: 320px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background-color: #0f172a; /* Tailwind slate-900 */
+      color: #f8fafc; /* Tailwind slate-50 */
+    }
+    .header {
+      font-size: 1.25rem;
+      font-weight: bold;
+      margin-bottom: 12px;
+      color: #38bdf8; /* Tailwind sky-400 */
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      background-color: #1e293b; /* slate-800 */
+      margin-bottom: 16px;
+    }
+    .status.connected {
+      color: #4ade80; /* green-400 */
+      background-color: rgba(74, 222, 128, 0.1);
+    }
+    .status.disconnected {
+      color: #94a3b8; /* slate-400 */
+    }
+    .card {
+      background-color: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 0.875rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .card-value {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .card-subtitle {
+      font-size: 0.875rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    button {
+      width: 100%;
+      background-color: #0ea5e9; /* sky-500 */
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      margin-bottom: 8px;
+    }
+    button:hover {
+      background-color: #0284c7; /* sky-600 */
+    }
+    button:disabled {
+      background-color: #334155;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+    .message {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      text-align: center;
+      margin-top: 12px;
+    }
+    .warning {
+      color: #f59e0b; /* amber-500 */
+      font-size: 0.75rem;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    DSA AI Coach
+  </div>
+  
+  <div id="connectionStatus" class="status disconnected">
+    ○ Not Connected
+  </div>
+
+  <div id="problemCard" class="card" style="display: none;">
+    <div class="card-title">Current Problem</div>
+    <div id="problemTitle" class="card-value">-</div>
+    <div id="problemLanguage" class="card-subtitle">-</div>
+  </div>
+
+  <div id="codeStatus" class="card" style="display: none;">
+    <div class="card-title">Code Status</div>
+    <div id="codeReceived" class="card-value" style="color: #4ade80;">✓ Received</div>
+  </div>
+
+<div class="warning">
+    <p style="color: #94a3b8; font-size: 0.75rem;">Mark problems as solved inside the DSA Coach workspace.</p>
+  </div>
+
+  <button id="btnOpenLeetCode" disabled>Solve on LeetCode</button>
+  <button id="btnReturnToCoach" style="background-color: #334155; color: white;">Return to Coach</button>
+
+  <div class="message" style="margin-top: 16px; border-top: 1px solid #334155; padding-top: 8px;">
+    <strong>Privacy Notice:</strong> This extension only reads public problem titles and syncs code from DSA Coach. No cookies or personal data are collected.
+  </div>
+
+  <script type="module" src="./popup.ts"></script>
+</body>
+</html>

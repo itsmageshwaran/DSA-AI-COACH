@@ -29,12 +29,13 @@ class TutorConnectionManager:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
 
-    async def process_message(self, websocket: WebSocket, data: dict[str, Any], context: dict[str, Any] | None = None) -> None:
+    async def process_message(self, websocket: WebSocket, data: dict[str, Any], user_id: str, context: dict[str, Any] | None = None) -> None:
         """Process incoming client messages and stream agent responses."""
         action = data.get("action")
         code = data.get("code", "")
         execution_result = data.get("execution_result")
         ast_analysis = data.get("ast_analysis")
+        session_id = data.get("session_id")
 
         if not action:
             await websocket.send_json({"error": "Missing 'action' in payload."})
@@ -46,6 +47,8 @@ class TutorConnectionManager:
         try:
             if action == "socratic_guide":
                 generator = tutor_service.socratic_guide_stream(
+                    session_id=session_id,
+                    user_id=user_id,
                     code=code,
                     execution_result=execution_result,
                     ast_analysis=ast_analysis,
@@ -53,12 +56,19 @@ class TutorConnectionManager:
                 )
             elif action == "code_auditor":
                 generator = tutor_service.code_auditor_stream(
+                    session_id=session_id,
+                    user_id=user_id,
                     code=code,
                     ast_analysis=ast_analysis,
                     context=context,
                 )
             elif action == "complexity_analyst":
-                generator = tutor_service.complexity_analyst_stream(code=code, context=context)
+                generator = tutor_service.complexity_analyst_stream(
+                    session_id=session_id,
+                    user_id=user_id,
+                    code=code, 
+                    context=context
+                )
             else:
                 await websocket.send_json({"error": f"Unknown action: {action}"})
                 return
@@ -149,7 +159,7 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                         "current_concept": data.get("concept", "N/A")
                     }
 
-                    await manager.process_message(websocket, data, context=user_context)
+                    await manager.process_message(websocket, data, user.id, context=user_context)
                 except json.JSONDecodeError:
                     await websocket.send_json({"error": "Invalid JSON format."})
         except WebSocketDisconnect:

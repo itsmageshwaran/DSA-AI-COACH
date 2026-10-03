@@ -159,6 +159,7 @@ class ExerciseResponse(BaseModel):
     difficulty: str | None = None
     concept_name: str | None = None
     is_completed: bool = False
+    verification_type: str | None = None
     test_cases_json: Any = None
     entrypoint: str | None = None
     created_at: datetime
@@ -168,6 +169,10 @@ class ExerciseResponse(BaseModel):
     company_tags: str | None = None
     required_concept: str | None = None
     difficulty_tier: str | None = None
+
+    # LeetCode Companion Linking
+    leetcode_slug: str | None = None
+    leetcode_url: str | None = None
 
 
 # Enrollment Schemas

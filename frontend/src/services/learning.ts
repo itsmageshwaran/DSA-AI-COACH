@@ -38,11 +38,15 @@ export interface Exercise {
   difficulty?: string;
   concept_name?: string;
   is_completed?: boolean;
+  verification_type?: string | null;
   // Project B enrichments
   hints?: string[];
   company_tags?: string | null;
   required_concept?: string | null;
   difficulty_tier?: string | null;
+  // LeetCode Companion Linking
+  leetcode_slug?: string | null;
+  leetcode_url?: string | null;
 }
 
 export interface ConceptMasteryResponse {
@@ -197,6 +201,15 @@ export const learningApi = {
       body: JSON.stringify({ exercise_id: exerciseId, code })
     });
     if (!res.ok) throw new Error('Failed to submit exercise');
+    return res.json();
+  },
+
+  submitExternalCompletion: async (exerciseId: string, sourcePlatform: string): Promise<{ submission: any, new_achievements: AchievementResponse[] }> => {
+    const res = await fetchWithAuth('/submissions/external', {
+      method: 'POST',
+      body: JSON.stringify({ exercise_id: exerciseId, source_platform: sourcePlatform })
+    });
+    if (!res.ok) throw new Error('Failed to submit external completion');
     return res.json();
   }
 };

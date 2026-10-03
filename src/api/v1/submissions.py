@@ -10,9 +10,51 @@ from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.infrastructure.repositories.learning_repository import SubmissionRepository
 from src.modules.auth.dependencies import get_current_active_user
 from src.modules.learning.schemas import SubmissionCreate, SubmissionResponse
-from src.modules.learning.service import submit_exercise
+from src.modules.learning.service import submit_exercise, submit_external_completion
+from pydantic import BaseModel
+
+class ExternalCompletionCreate(BaseModel):
+    exercise_id: str
+    source_platform: str
 
 router = APIRouter()
+
+
+@router.post(
+    "/external",
+    response_model=SubmissionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit external completion confirmation",
+)
+async def create_external_completion(
+    payload: ExternalCompletionCreate,
+    uow: UnitOfWork = Depends(get_unit_of_work),
+    current_user: User = Depends(get_current_active_user),
+) -> SubmissionResponse:
+    """Submit a confirmation of completion from an external platform."""
+    if payload.source_platform.lower() not in ["leetcode", "leetcode_companion"]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported external platform")
+
+    result = await submit_external_completion(
+        uow,
+        user_id=current_user.id,
+        exercise_id=payload.exercise_id,
+        source_platform=payload.source_platform.lower(),
+    )
+    
+    submission = result["submission"]
+    new_achievements = result.get("new_achievements", [])
+    
+    return SubmissionResponse(
+        id=submission.id,
+        user_id=submission.user_id,
+        exercise_id=submission.exercise_id,
+        code=submission.code,
+        status=submission.status,
+        feedback=submission.feedback,
+        created_at=submission.created_at,
+        new_achievements=new_achievements
+    )
 
 
 @router.post(
