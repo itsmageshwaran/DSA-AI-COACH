@@ -74,3 +74,30 @@ async def generate_stream(
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(sse_event_generator(), media_type="text/event-stream")
+
+
+@router.get(
+    "/usage",
+    name="ai-usage-summary",
+    status_code=status.HTTP_200_OK,
+    tags=["AI Gateway"],
+)
+async def get_ai_usage(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    user_id: str | None = None,
+    all_users: bool = False,
+) -> dict:
+    """Retrieve authenticated token consumption, request counts, and estimated costs in USD.
+    
+    Scoped strictly to the requesting user. Administrators/superusers may view system-wide
+    or user-specific metrics.
+    """
+    from src.infrastructure.ai.telemetry import usage_tracker
+    is_admin = current_user.is_superuser or (current_user.role and current_user.role.name == "admin")
+
+    if is_admin and all_users:
+        return usage_tracker.get_summary(user_id=None)
+    elif is_admin and user_id:
+        return usage_tracker.get_summary(user_id=user_id)
+
+    return usage_tracker.get_summary(user_id=current_user.id)

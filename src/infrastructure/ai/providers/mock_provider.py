@@ -33,10 +33,18 @@ class MockLLMProvider(BaseLLMProvider):
         """Generate deterministic mock LLM response."""
         start_time = time.perf_counter()
         selected_model = model or self.supported_models[0]
+        system_prompt = next((m.content for m in messages if m.role == "system"), "")
         user_prompt = next((m.content for m in reversed(messages) if m.role == "user"), "")
 
         # Formulate intelligent mock response
-        if "socratic" in user_prompt.lower() or "hint" in user_prompt.lower():
+        if "structured json" in system_prompt.lower() or "socraticcoachingoutput" in system_prompt.lower() or "socratic dsa coach" in system_prompt.lower():
+            import json
+            reply = json.dumps({
+                "observation": "Your current code uses a brute-force approach iterating over all possible pairs.",
+                "key_question": "Could you trade space for time by storing seen values to check complements in O(1)?",
+                "hint": "Consider using a Hash Map to store elements and their indices as you iterate through the array."
+            })
+        elif "socratic" in user_prompt.lower() or "hint" in user_prompt.lower():
             reply = (
                 "What is the time complexity of your inner loop? "
                 "Consider what happens when the array contains duplicate elements."

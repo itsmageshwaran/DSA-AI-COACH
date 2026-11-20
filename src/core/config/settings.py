@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,9 +69,22 @@ class Settings(BaseSettings):
     queue_job_timeout: int = Field(300, description="Alias for worker_timeout")
 
     # AI Gateway Settings
-    openai_api_key: str = Field("", description="OpenAI API key for AI Gateway")
-    nim_api_key: str = Field("", description="NVIDIA NIM API key")
+    openai_api_key: str = Field(
+        "",
+        validation_alias=AliasChoices("DSA_OPENAI_API_KEY", "OPENAI_API_KEY"),
+        description="OpenAI API key for AI Gateway (supports DSA_OPENAI_API_KEY or OPENAI_API_KEY)",
+    )
+    nim_api_key: str = Field(
+        "",
+        validation_alias=AliasChoices("DSA_NIM_API_KEY", "NIM_API_KEY"),
+        description="NVIDIA NIM API key (supports DSA_NIM_API_KEY or NIM_API_KEY)",
+    )
     nim_base_url: str = Field("https://integrate.api.nvidia.com/v1", description="NVIDIA NIM base URL")
+    ai_default_provider: str = Field(
+        "nim",
+        validation_alias=AliasChoices("DSA_AI_DEFAULT_PROVIDER", "AI_DEFAULT_PROVIDER"),
+        description="Default AI Gateway provider ('nim', 'openai', or 'mock')",
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",

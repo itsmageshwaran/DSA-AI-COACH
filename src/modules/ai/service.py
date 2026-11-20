@@ -59,12 +59,10 @@ class AIService:
             model=request.model,
             temperature=request.temperature,
             max_tokens=request.max_tokens,
+            user_id=user_id,
         )
 
-        # 4. Record telemetry and consume tokens
-        record_llm_telemetry(response)
-
-        # Consume tokens quota based on usage
+        # 4. Consume tokens quota based on usage
         if response.total_tokens > 0:
             await entitlement_service.consume_quota(
                 user_id=user_id,
@@ -110,9 +108,8 @@ class AIService:
             task_type=TaskType.SOCRATIC_TUTOR,
             temperature=0.6,
             max_tokens=500,
+            user_id=user_id,
         )
-
-        record_llm_telemetry(response)
 
         # Consume tokens quota
         if response.total_tokens > 0:
@@ -167,6 +164,7 @@ class AIService:
             model=request.model,
             temperature=request.temperature,
             max_tokens=request.max_tokens,
+            user_id=user_id,
         ):
             yield chunk
 

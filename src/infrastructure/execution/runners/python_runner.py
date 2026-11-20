@@ -37,7 +37,20 @@ class PythonRunner(BaseRunner):
         memory_limit_mb: int = 512,
     ) -> ExecutionResult:
         """Execute Python code against test cases with static checks and subprocess isolation."""
+        # 1. Authoritative Legacy Security Gate
         ast_result = analyze_python_ast(code)
+
+        # 2. Shadow Mode Tree-sitter Analysis
+        try:
+            from src.infrastructure.execution.parser.registry import ParserRegistry
+            ts_result = ParserRegistry.parse(code, "python")
+            # In shadow mode, we just log/observe differences without failing execution
+            from loguru import logger
+            logger.info(f"Shadow parsing status: {ts_result.status.value}")
+        except Exception as e:
+            from loguru import logger
+            logger.error(f"Shadow parsing failed: {str(e)}")
+
         if not ast_result.is_valid:
             return self._handle_invalid_ast(ast_result, len(test_cases))
 

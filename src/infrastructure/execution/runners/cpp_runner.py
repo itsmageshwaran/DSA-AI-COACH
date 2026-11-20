@@ -28,11 +28,12 @@ class CppRunner(BaseRunner):
     ) -> ExecutionResult:
         """Execute C++ code against test cases."""
         return ExecutionResult(
-            status=ExecutionStatus.ACCEPTED,
-            passed_count=len(test_cases),
+            status=ExecutionStatus.SYSTEM_ERROR,
+            passed_count=0,
             total_count=len(test_cases),
-            pass_rate=1.0,
-            avg_runtime_ms=2.1,
-            peak_memory_kb=512.0,
+            pass_rate=0.0,
+            avg_runtime_ms=0.0,
+            peak_memory_kb=0.0,
             test_results=[],
+            compilation_output="Execution for this language is disabled pending secure sandbox integration."
         )

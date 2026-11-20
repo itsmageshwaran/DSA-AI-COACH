@@ -103,8 +103,8 @@ class Lesson(BaseModel):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     order: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
-    module_id: Mapped[str] = mapped_column(String(36), ForeignKey("modules.id"), nullable=False)
-    concept_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("concepts.id"), nullable=True)
+    module_id: Mapped[str] = mapped_column(String(36), ForeignKey("modules.id"), index=True, nullable=False)
+    concept_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("concepts.id"), index=True, nullable=True)
     skill_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("skills.id"), nullable=True)
 
     if TYPE_CHECKING:
@@ -129,7 +129,7 @@ class Exercise(BaseModel):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
     starter_code: Mapped[str | None] = mapped_column(Text, nullable=True)
-    difficulty: Mapped[str] = mapped_column(String(50), default="easy", nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(50), default="easy", index=True, nullable=False)
     test_cases_json: Mapped[list[dict]] = mapped_column(JSON, default=list)
     entrypoint: Mapped[str] = mapped_column(String(100), default="solution")
 
@@ -143,7 +143,7 @@ class Exercise(BaseModel):
     leetcode_slug: Mapped[str | None] = mapped_column(String(255), nullable=True)
     leetcode_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
-    lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id"), nullable=False)
+    lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id"), index=True, nullable=False)
 
     if TYPE_CHECKING:
         lesson: Mapped[Lesson]

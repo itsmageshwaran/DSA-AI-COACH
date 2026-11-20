@@ -1,4 +1,4 @@
-"""WebSocket Router for Real-Time Socratic Tutoring."""
+"""WebSocket Router for Real-Time Socratic Tutoring with Structured Outputs & Hardened Contracts."""
 
 from __future__ import annotations
 
@@ -7,10 +7,32 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
+from pydantic import BaseModel, Field, ValidationError
 
+from src.core.security.jwt import decode_token
+from src.domain.auth.models import User
 from src.infrastructure.agents.tutor_service import tutor_service
+from src.infrastructure.ai.guardrails.input_guard import input_guardrail
+from src.infrastructure.ai.structured_output import StructuredOutputValidationError
+from src.infrastructure.database.session import AsyncSessionFactory
+from src.infrastructure.database.unit_of_work import UnitOfWork
+from src.infrastructure.repositories.user_repository import UserRepository
+from src.modules.billing.entitlement_service import EntitlementService
 
 router = APIRouter()
+
+
+class TutorClientMessage(BaseModel):
+    """Incoming WebSocket message from frontend client."""
+
+    action: str = Field(..., description="Coaching action: 'socratic_guide', 'code_auditor', or 'complexity_analyst'")
+    code: str = Field(default="", max_length=15000, description="Student's source code submission")
+    execution_result: dict[str, Any] | None = Field(default=None, description="Optional code execution output")
+    ast_analysis: dict[str, Any] | None = Field(default=None, description="Optional AST static analysis facts")
+    session_id: str | None = Field(default=None, description="Tutor session UUID")
+    difficulty: str | None = Field(default=None, description="Exercise difficulty tier")
+    concept: str | None = Field(default=None, description="Concept topic name")
+    structured: bool = Field(default=False, description="Request strictly validated structured output schema")
 
 
 class TutorConnectionManager:
@@ -29,77 +51,117 @@ class TutorConnectionManager:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
 
-    async def process_message(self, websocket: WebSocket, data: dict[str, Any], user_id: str, context: dict[str, Any] | None = None) -> None:
-        """Process incoming client messages and stream agent responses."""
-        action = data.get("action")
-        code = data.get("code", "")
-        execution_result = data.get("execution_result")
-        ast_analysis = data.get("ast_analysis")
-        session_id = data.get("session_id")
-
-        if not action:
-            await websocket.send_json({"error": "Missing 'action' in payload."})
-            return
-
+    async def process_message(
+        self,
+        websocket: WebSocket,
+        msg: TutorClientMessage,
+        user_id: str,
+        context: dict[str, Any] | None = None,
+    ) -> None:
+        """Process incoming client message, dispatching structured or streaming response."""
+        action = msg.action
+        code = msg.code
         if not code or not code.strip():
             code = "# No implementation written yet. Student is requesting starting guidance."
 
+        # Input guardrail check
+        guard_res = input_guardrail.validate(code, is_code=True)
+        if not guard_res.is_safe:
+            logger.warning(f"Guardrail flagged input from user {user_id}: {guard_res.flagged_reasons}")
+            await websocket.send_json({
+                "event": "guardrail_warning",
+                "message": "Input was flagged by safety guardrails and sanitized.",
+                "reasons": guard_res.flagged_reasons,
+            })
+            code = guard_res.sanitized_prompt
+
         try:
-            if action == "socratic_guide":
-                generator = tutor_service.socratic_guide_stream(
-                    session_id=session_id,
-                    user_id=user_id,
-                    code=code,
-                    execution_result=execution_result,
-                    ast_analysis=ast_analysis,
-                    context=context,
-                )
+            if action in ("socratic_guide", "socratic_coaching"):
+                await websocket.send_json({"event": "stream_start", "action": action})
+
+                if msg.structured or action == "socratic_coaching":
+                    # Produce strictly validated structured coaching output with RAG
+                    coaching, retrieved_docs = await tutor_service.socratic_guide_structured(
+                        session_id=msg.session_id or f"sess_{user_id}",
+                        user_id=user_id,
+                        code=code,
+                        execution_result=msg.execution_result,
+                        ast_analysis=msg.ast_analysis,
+                        context=context,
+                    )
+
+                    # Emit validated structured output event
+                    await websocket.send_json({
+                        "event": "structured_coaching",
+                        "action": action,
+                        "data": coaching.model_dump(),
+                        "sources": [d.document.id for d in retrieved_docs],
+                    })
+                else:
+                    # Stream tokens for legacy streaming clients
+                    async for chunk in tutor_service.socratic_guide_stream(
+                        session_id=msg.session_id or f"sess_{user_id}",
+                        user_id=user_id,
+                        code=code,
+                        execution_result=msg.execution_result,
+                        ast_analysis=msg.ast_analysis,
+                        context=context,
+                    ):
+                        await websocket.send_json({"event": "token", "chunk": chunk})
+
+                await websocket.send_json({"event": "stream_end", "action": action})
+
             elif action == "code_auditor":
-                generator = tutor_service.code_auditor_stream(
-                    session_id=session_id,
+                await websocket.send_json({"event": "stream_start", "action": action})
+                async for chunk in tutor_service.code_auditor_stream(
+                    session_id=msg.session_id or f"sess_{user_id}",
                     user_id=user_id,
                     code=code,
-                    ast_analysis=ast_analysis,
+                    ast_analysis=msg.ast_analysis,
                     context=context,
-                )
+                ):
+                    await websocket.send_json({"event": "token", "chunk": chunk})
+                await websocket.send_json({"event": "stream_end", "action": action})
+
             elif action == "complexity_analyst":
-                generator = tutor_service.complexity_analyst_stream(
-                    session_id=session_id,
+                await websocket.send_json({"event": "stream_start", "action": action})
+                async for chunk in tutor_service.complexity_analyst_stream(
+                    session_id=msg.session_id or f"sess_{user_id}",
                     user_id=user_id,
-                    code=code, 
-                    context=context
-                )
+                    code=code,
+                    context=context,
+                ):
+                    await websocket.send_json({"event": "token", "chunk": chunk})
+                await websocket.send_json({"event": "stream_end", "action": action})
+
             else:
                 await websocket.send_json({"error": f"Unknown action: {action}"})
-                return
 
-            # Signal start of stream
-            await websocket.send_json({"event": "stream_start", "action": action})
-
-            async for chunk in generator:
-                await websocket.send_json({"event": "token", "chunk": chunk})
-
-            # Signal end of stream
+        except StructuredOutputValidationError as e:
+            logger.warning(f"Structured output error for action '{action}': {e}")
+            await websocket.send_json({
+                "event": "structured_coaching_error",
+                "action": action,
+                "error": "The AI coach was unable to format structured feedback.",
+                "code": "STRUCTURED_COACHING_UNAVAILABLE",
+                "fallback_guidance": "Trace your base cases and loop termination manually while the coaching service recovers.",
+            })
             await websocket.send_json({"event": "stream_end", "action": action})
-
         except Exception as e:
-            logger.error(f"Error streaming tutor response: {e}")
-            await websocket.send_json({"error": str(e)})
+            logger.error(f"Error executing tutor action '{action}': {e}")
+            # Sanitize client error: never expose raw provider exceptions, credentials, or tracebacks
+            await websocket.send_json({
+                "error": "An error occurred while generating tutoring feedback. Please try again.",
+                "code": "TUTOR_SERVICE_ERROR",
+            })
+            await websocket.send_json({"event": "stream_end", "action": action})
 
 
 manager = TutorConnectionManager()
 
 
-from src.core.security.jwt import decode_token
-from src.infrastructure.database.session import AsyncSessionFactory
-from src.infrastructure.repositories.user_repository import UserRepository
-from src.infrastructure.database.unit_of_work import UnitOfWork
-from sqlalchemy.ext.asyncio import AsyncSession
-from src.modules.billing.entitlement_service import EntitlementService
-from src.domain.auth.models import User
-
-
-async def get_ws_user(token: str, session: AsyncSession) -> User | None:
+async def get_ws_user(token: str, session: Any) -> User | None:
+    """Authenticate WebSocket connection via Bearer token query parameter."""
     try:
         payload = decode_token(token)
         user_id = payload.get("sub")
@@ -107,13 +169,14 @@ async def get_ws_user(token: str, session: AsyncSession) -> User | None:
             return None
         repo = UserRepository(session)
         return await repo.get_by_id_with_role(user_id)
-    except Exception:
+    except Exception as e:
+        logger.debug(f"WebSocket token validation failed: {e}")
         return None
 
 
 @router.websocket("")
 async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
-    """WebSocket endpoint for real-time multi-agent coaching."""
+    """WebSocket endpoint for real-time Socratic coaching and code intelligence."""
     token = websocket.query_params.get("token")
     if not token:
         await websocket.close(code=1008, reason="Missing token")
@@ -122,21 +185,26 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
     async with AsyncSessionFactory() as session:
         user = await get_ws_user(token, session)
         if not user or not user.is_active:
-            with open("ws_debug.log", "a") as f:
-                f.write(f"Rejected: user={user}, is_active={getattr(user, 'is_active', None)}\n")
+            logger.warning("Rejected WebSocket connection: unauthorized or inactive user.")
             await websocket.close(code=1008, reason="Unauthorized")
             return
 
         await manager.connect(websocket)
-        with open("ws_debug.log", "a") as f:
-            f.write(f"Accepted: user={user.id}\n")
+        logger.info(f"Accepted WebSocket connection for user: {user.id}")
+
         try:
             while True:
-                text_data = await websocket.receive_text()
+                raw_text = await websocket.receive_text()
                 try:
-                    data = json.loads(text_data)
+                    raw_data = json.loads(raw_text)
+                    try:
+                        client_msg = TutorClientMessage.model_validate(raw_data)
+                    except ValidationError as val_err:
+                        err_details = [f"{e['loc']}: {e['msg']}" for e in val_err.errors()]
+                        await websocket.send_json({"error": f"Invalid message format: {'; '.join(err_details)}"})
+                        continue
 
-                    # Quota Check
+                    # Entitlement Quota Check
                     uow = UnitOfWork(session=session)
                     entitlement_service = EntitlementService(uow)
                     try:
@@ -144,23 +212,26 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                             user_id=user.id,
                             resource="tutor_messages",
                             amount=1,
-                            metadata_info={"action": data.get("action")},
+                            metadata_info={"action": client_msg.action},
                         )
-                    except Exception as e:
-                        await websocket.send_json({"error": str(e)})
+                    except Exception as quota_err:
+                        await websocket.send_json({"error": str(quota_err)})
                         continue
 
-                    # Build context
+                    # Context derivation
                     user_context = {
-                        "career_goal": user.profile.career_goal if getattr(user, 'profile', None) else "General Software Engineering",
-                        "experience_level": user.profile.experience_level if getattr(user, 'profile', None) else "Beginner",
-                        "preferred_language": user.profile.preferred_language if getattr(user, 'profile', None) else "python",
-                        "exercise_difficulty": data.get("difficulty", "N/A"),
-                        "current_concept": data.get("concept", "N/A")
+                        "career_goal": user.profile.career_goal if getattr(user, "profile", None) else "General Software Engineering",
+                        "experience_level": user.profile.experience_level if getattr(user, "profile", None) else "Beginner",
+                        "preferred_language": user.profile.preferred_language if getattr(user, "profile", None) else "python",
+                        "exercise_difficulty": client_msg.difficulty or "N/A",
+                        "current_concept": client_msg.concept or "N/A",
                     }
 
-                    await manager.process_message(websocket, data, user.id, context=user_context)
+                    await manager.process_message(websocket, client_msg, user.id, context=user_context)
+
                 except json.JSONDecodeError:
-                    await websocket.send_json({"error": "Invalid JSON format."})
+                    await websocket.send_json({"error": "Invalid JSON format in payload."})
+
         except WebSocketDisconnect:
             manager.disconnect(websocket)
+            logger.info(f"Disconnected WebSocket for user: {user.id}")

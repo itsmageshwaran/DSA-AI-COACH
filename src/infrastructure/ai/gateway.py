@@ -176,6 +176,7 @@ class AIGateway:
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        user_id: str | None = None,
     ) -> LLMResponse:
         """Dispatch generation request through resolved provider strategy."""
         resolved_provider, resolved_model = self.resolve_provider_and_model(
@@ -185,7 +186,7 @@ class AIGateway:
         )
 
         try:
-            return await self._execute_with_resilience(
+            resp = await self._execute_with_resilience(
                 resolved_provider,
                 resolved_provider.generate,
                 15.0,
@@ -194,6 +195,10 @@ class AIGateway:
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
+            from src.infrastructure.ai.telemetry import record_llm_telemetry
+            if hasattr(resp, "provider_name"):
+                record_llm_telemetry(resp, user_id=user_id, task_type=task_type.value if task_type else None)
+            return resp
         except Exception as e:
             logger.error(f"Failed to generate response using {resolved_provider.name}: {e}")
             
@@ -203,7 +208,7 @@ class AIGateway:
                 fallback = fallback_providers[0]
                 logger.info(f"Failing over to {fallback.name}")
                 try:
-                    return await self._execute_with_resilience(
+                    resp = await self._execute_with_resilience(
                         fallback,
                         fallback.generate,
                         15.0,
@@ -212,6 +217,10 @@ class AIGateway:
                         temperature=temperature,
                         max_tokens=max_tokens,
                     )
+                    from src.infrastructure.ai.telemetry import record_llm_telemetry
+                    if hasattr(resp, "provider_name"):
+                        record_llm_telemetry(resp, user_id=user_id, task_type=task_type.value if task_type else None)
+                    return resp
                 except Exception as e_fallback:
                     logger.error(f"Failover to {fallback.name} also failed: {e_fallback}")
 
@@ -225,6 +234,7 @@ class AIGateway:
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        user_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream generation response tokens through resolved provider strategy."""
         resolved_provider, resolved_model = self.resolve_provider_and_model(
@@ -255,10 +265,14 @@ class AIGateway:
                     max_tokens=max_tokens,
                 )
                 
+                full_stream_chunks: list[str] = []
+                start_stream_time = time.perf_counter()
+
                 try:
                     first_chunk = await asyncio.wait_for(gen.__anext__(), timeout=10.0)
                     stream_started = True
                     breaker.record_success()
+                    full_stream_chunks.append(first_chunk)
                     yield first_chunk
                 except StopAsyncIteration:
                     breaker.record_success()
@@ -269,7 +283,26 @@ class AIGateway:
                 
                 # Stream the rest of the chunks
                 async for chunk in gen:
+                    full_stream_chunks.append(chunk)
                     yield chunk
+
+                # Record estimated usage telemetry for streaming path
+                elapsed_ms = (time.perf_counter() - start_stream_time) * 1000.0
+                full_stream_text = "".join(full_stream_chunks)
+                prompt_toks = sum(max(1, len(m.content.split())) for m in messages)
+                comp_toks = max(1, len(full_stream_text.split()))
+
+                from src.infrastructure.ai.telemetry import usage_tracker
+                usage_tracker.record_usage(
+                    provider=resolved_provider.name,
+                    model=resolved_model,
+                    prompt_tokens=prompt_toks,
+                    completion_tokens=comp_toks,
+                    latency_ms=round(elapsed_ms, 2),
+                    task_type=task_type.value if task_type else None,
+                    user_id=user_id,
+                    is_estimated=True,
+                )
                 return
 
             except Exception as e_actual:
@@ -302,4 +335,4 @@ class AIGateway:
         raise ServiceUnavailableException("Stream generation failed after retries.")
 
 
-ai_gateway = AIGateway(default_provider="nim")
+ai_gateway = AIGateway(default_provider=settings.ai_default_provider)

@@ -1,10 +1,18 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { WS_BASE } from '../../services/api';
 
-type Message = {
+export interface SocraticCoachingData {
+  observation: string;
+  key_question: string;
+  hint: string;
+  sources?: string[];
+}
+
+export type Message = {
   id: string;
   sender: 'ai' | 'user';
   text: string;
+  structured?: SocraticCoachingData;
 };
 
 export function useTutorWebSocket(problemId: string) {
@@ -46,11 +54,55 @@ export function useTutorWebSocket(problemId: string) {
           return;
         }
 
+        if (data.event === "guardrail_warning") {
+          setMessages(prev => [...prev, {
+            id: Date.now().toString(),
+            sender: 'ai',
+            text: `🛡️ **Safety Guardrail**: ${data.message}`
+          }]);
+          return;
+        }
+
+        if (data.event === "structured_coaching_error") {
+          setIsStreaming(false);
+          setMessages(prev => [...prev, {
+            id: Date.now().toString(),
+            sender: 'ai',
+            text: `⚠️ **Coaching Notice**: ${data.error}${data.fallback_guidance ? `\n\n💡 **Fallback Guidance**: ${data.fallback_guidance}` : ''}`
+          }]);
+          return;
+        }
+
         if (data.event === "stream_start") {
           setIsStreaming(true);
           currentAiMessageRef.current = '';
           const msgId = Date.now().toString();
           setMessages(prev => [...prev, { id: msgId, sender: 'ai', text: '' }]);
+        } else if (data.event === "structured_coaching") {
+          const structuredData: SocraticCoachingData = {
+            ...data.data,
+            sources: data.sources || [],
+          };
+          const fallbackText = `**Observation**: ${structuredData.observation}\n\n**Key Question**: ${structuredData.key_question}\n\n**Hint**: ${structuredData.hint}`;
+
+          setMessages(prev => {
+            if (prev.length === 0) {
+              return [{ id: Date.now().toString(), sender: 'ai', text: fallbackText, structured: structuredData }];
+            }
+            const newMessages = [...prev];
+            const lastMsg = newMessages[newMessages.length - 1];
+            if (lastMsg && lastMsg.sender === 'ai') {
+              newMessages[newMessages.length - 1] = {
+                ...lastMsg,
+                text: fallbackText,
+                structured: structuredData,
+              };
+            } else {
+              newMessages.push({ id: Date.now().toString(), sender: 'ai', text: fallbackText, structured: structuredData });
+            }
+            return newMessages;
+          });
+          setIsStreaming(false);
         } else if (data.event === "token") {
           currentAiMessageRef.current += data.chunk;
           const updatedText = currentAiMessageRef.current;
@@ -118,24 +170,38 @@ export function useTutorWebSocket(problemId: string) {
   }, []);
 
   const requestReview = useCallback((code: string, context?: any, difficulty?: string, concept?: string, promptText?: string) => {
-    // Add user message to UI immediately for better perceived performance
+    const userPrompt = promptText || "Analyze my solution structure and edge cases.";
     setMessages(prev => [...prev, {
       id: Date.now().toString(),
       sender: 'user',
-      text: promptText || "Please review my code."
+      text: userPrompt
     }]);
-    setIsStreaming(true); // show waiting indicator
-    sendMessage("socratic_guide", { code, execution_result: context, ast_analysis: null, difficulty, concept });
+
+    sendMessage('code_auditor', {
+      code,
+      execution_result: context?.executionResult,
+      ast_analysis: context?.astAnalysis,
+      difficulty,
+      concept
+    });
   }, [sendMessage]);
 
-  const askAction = useCallback((action: 'socratic_guide' | 'code_auditor' | 'complexity_analyst', code: string, label: string, context?: any) => {
+  const askAction = useCallback((action: string, code: string, label: string, executionResult?: any, astAnalysis?: any, difficulty?: string, concept?: string) => {
     setMessages(prev => [...prev, {
       id: Date.now().toString(),
       sender: 'user',
       text: label
     }]);
-    setIsStreaming(true);
-    sendMessage(action, { code, execution_result: context, ast_analysis: null });
+
+    const isStructured = action === 'socratic_guide' || action === 'socratic_coaching';
+    sendMessage(action, {
+      code,
+      execution_result: executionResult,
+      ast_analysis: astAnalysis,
+      difficulty,
+      concept,
+      structured: isStructured
+    });
   }, [sendMessage]);
 
   return {
@@ -143,7 +209,6 @@ export function useTutorWebSocket(problemId: string) {
     status,
     isStreaming,
     requestReview,
-    askAction,
-    sendMessage
+    askAction
   };
 }

@@ -41,6 +41,10 @@ def create_app() -> FastAPI:
     from src.api.v1.health import router as health_router
     app.include_router(health_router)
 
+    # Include root WebSocket tutor router
+    from src.api.v1.tutor import router as tutor_router
+    app.include_router(tutor_router, prefix="/ws/tutor")
+
     # Include API routers
     app.include_router(api_router, prefix="/api/v1")
 

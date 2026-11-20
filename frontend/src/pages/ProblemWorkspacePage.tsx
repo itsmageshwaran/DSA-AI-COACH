@@ -688,6 +688,43 @@ export function ProblemWorkspacePage() {
                         )}>
                           {msg.sender === 'user' ? (
                             <div className="whitespace-pre-wrap">{msg.text}</div>
+                          ) : msg.structured ? (
+                            <div className="flex flex-col gap-2.5 py-1">
+                              <div className="bg-surface-elevated/60 border border-blue-500/30 rounded-xl p-3 shadow-xs">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-500 dark:text-blue-400 mb-1">
+                                  <span>🔎</span>
+                                  <span>Observation</span>
+                                </div>
+                                <p className="text-text-primary text-xs leading-relaxed">{msg.structured.observation}</p>
+                              </div>
+
+                              <div className="bg-surface-elevated/60 border border-amber-500/30 rounded-xl p-3 shadow-xs">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-500 dark:text-amber-400 mb-1">
+                                  <span>❓</span>
+                                  <span>Key Question</span>
+                                </div>
+                                <p className="text-text-primary text-xs leading-relaxed font-medium">{msg.structured.key_question}</p>
+                              </div>
+
+                              <div className="bg-surface-elevated/60 border border-emerald-500/30 rounded-xl p-3 shadow-xs">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-500 dark:text-emerald-400 mb-1">
+                                  <span>💡</span>
+                                  <span>Targeted Hint</span>
+                                </div>
+                                <p className="text-text-primary text-xs leading-relaxed">{msg.structured.hint}</p>
+                              </div>
+
+                              {msg.structured.sources && msg.structured.sources.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-1 text-[11px] text-text-muted">
+                                  <span>📚 RAG Sources:</span>
+                                  {msg.structured.sources.map(src => (
+                                    <span key={src} className="px-1.5 py-0.5 rounded bg-surface-muted border border-border text-[10px] font-mono">
+                                      {src}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           ) : (
                             <CoachMarkdown content={msg.text} />
                           )}

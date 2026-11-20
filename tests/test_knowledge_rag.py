@@ -101,3 +101,80 @@ async def test_knowledge_api_index(client: AsyncClient) -> None:
     data = response.json()
     assert data["indexed_id"] == "custom_doc_101"
     assert data["status"] == "success"
+
+
+def test_embedding_services_classification_and_errors() -> None:
+    """Verify embedding services classification, dimensions, and unconfigured errors."""
+    from src.infrastructure.vector.embeddings import (
+        EmbeddingConfigurationError,
+        OpenAIEmbeddingService,
+        SubwordHashEmbeddingService,
+    )
+
+    # 1. Lexical baseline
+    lex_svc = SubwordHashEmbeddingService(dimension=128)
+    assert lex_svc.dimension == 128
+    assert lex_svc.model_identifier == "subword-hash-128d"
+    assert lex_svc.is_semantic is False
+    v_lex = lex_svc.generate_embedding("hello world")
+    assert len(v_lex) == 128
+
+    # 2. Neural semantic service without API key raises EmbeddingConfigurationError
+    openai_svc = OpenAIEmbeddingService(model="text-embedding-3-small")
+    assert openai_svc.dimension == 1536
+    assert openai_svc.model_identifier == "openai-text-embedding-3-small-1536d"
+    assert openai_svc.is_semantic is True
+
+    from unittest.mock import patch
+    with patch("src.core.config.settings.settings.openai_api_key", None):
+        with pytest.raises(EmbeddingConfigurationError) as exc_info:
+            openai_svc.generate_embedding("test query")
+        assert "unconfigured" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+async def test_vector_store_model_alignment_and_reindexing() -> None:
+    """Verify vector store safely detects model/dimension changes and prevents incompatible comparisons."""
+    from src.infrastructure.vector.embeddings import (
+        DeterministicTestEmbeddingService,
+        SubwordHashEmbeddingService,
+    )
+
+    store = InMemoryVectorStore()
+    docs = [
+        VectorDocument(id="doc_1", text="Sliding window maximum in contiguous subarray"),
+        VectorDocument(id="doc_2", text="Binary search on ordered array"),
+    ]
+
+    # Index first with 128d lexical hashing
+    hash_svc = SubwordHashEmbeddingService(dimension=128)
+    await store.add_documents(docs, service=hash_svc)
+    assert len(store._documents["doc_1"].embedding) == 128
+    assert store._doc_model_ids["doc_1"] == "subword-hash-128d"
+
+    # Search using a test service with different dimension (e.g. 64d)
+    test_svc = DeterministicTestEmbeddingService(dimension=64)
+    results = await store.search("contiguous array", top_k=1, service=test_svc)
+
+    assert len(results) == 1
+    # Document should have been re-indexed automatically to 64d matching the query
+    assert len(store._documents["doc_1"].embedding) == 64
+    assert store._doc_model_ids["doc_1"] == "test-deterministic-64d"
+    assert len(results[0].document.embedding) == 64
+
+
+@pytest.mark.anyio
+async def test_hybrid_rag_labels_and_cache_key_signature() -> None:
+    """Verify HybridRAGRetriever labels retrieval strategy and includes model in cache key."""
+    from src.infrastructure.rag.retriever import HybridRAGRetriever
+
+    retriever = HybridRAGRetriever(relevance_threshold=0.1)
+    results = await retriever.retrieve("two sum array indices target", top_k=2)
+
+    assert len(results) > 0
+    top = results[0]
+    # Check explicitly labelled retrieval strategy
+    assert top.document.metadata.get("retrieval_strategy") == "lexical_hash_fallback"
+    assert top.document.metadata.get("is_semantic") is False
+    assert "subword-hash-128d" in top.document.metadata.get("embedding_model", "")
+
