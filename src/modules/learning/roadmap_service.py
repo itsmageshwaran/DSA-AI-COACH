@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.domain.auth.models import UserProfile
-from src.domain.learning.models import Concept, Lesson, Exercise, Progress
+from src.domain.learning.models import Concept, Lesson, Progress
 
 
 class RoadmapPhase(TypedDict):

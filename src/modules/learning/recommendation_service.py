@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import random
 from typing import TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 from src.infrastructure.database.unit_of_work import UnitOfWork
-from src.domain.auth.models import UserProfile
-from src.domain.learning.models import Concept, Lesson, Exercise, Progress, Submission
+from src.domain.learning.models import Lesson, Submission
 from src.modules.learning.roadmap_service import RoadmapService
 
 DIFFICULTY_LEVELS = ["easy", "easy+", "medium", "medium+", "hard", "advanced"]

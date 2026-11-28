@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from src.domain.auth.models import User
+from src.domain.learning.models import UserAchievement
 from src.infrastructure.database.dependencies import get_unit_of_work
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.modules.auth.dependencies import get_current_active_user
 from src.modules.learning.schemas import (
+    AchievementResponse,
     ConceptMasteryResponse,
     ProgressCreate,
     ProgressResponse,
@@ -61,11 +65,6 @@ async def record_progress(
         score=payload.score,
     )
     return ProgressResponse.model_validate(record)
-
-from src.modules.learning.schemas import AchievementResponse
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from src.domain.learning.models import UserAchievement, Achievement
 
 @router.get("/me/achievements", response_model=list[AchievementResponse], summary="Get unlocked achievements")
 async def get_my_achievements(

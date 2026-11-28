@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 from prometheus_client import Counter, Histogram
 
 from src.core.logging.logger import logger
 from src.infrastructure.ai.pricing import ModelPricingCatalog
-from src.infrastructure.ai.schemas import LLMResponse
 from src.infrastructure.telemetry.tracer import get_current_trace_id
 
 LLM_REQUEST_COUNT = Counter(
