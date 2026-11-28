@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -208,7 +208,7 @@ async def get_exercise(
         select(Progress).where(
             Progress.user_id == current_user.id,
             Progress.lesson_id == exercise.lesson_id,
-            Progress.completed == True,
+            Progress.completed.is_(True),
         )
     )
     progress_record = prog_result.scalars().first()

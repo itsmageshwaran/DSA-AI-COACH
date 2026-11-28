@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tree_sitter
 import tree_sitter_python
 from tree_sitter import Language, Parser
 

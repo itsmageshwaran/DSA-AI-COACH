@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from src.domain.learning.models import Concept, Exercise, Lesson, Submission
 from src.infrastructure.database.unit_of_work import UnitOfWork

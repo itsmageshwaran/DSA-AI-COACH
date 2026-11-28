@@ -27,9 +27,6 @@ class OrganizationService:
         self, user_id: str, organization_id: str, required_roles: list[str] | None = None
     ) -> bool:
         """Verify user is an active member of the organization and has required roles."""
-        repo = BillingRepository(self.uow.session)
-        orgs = await repo.get_user_organizations(user_id)
-
         # We manually fetch the specific membership role here.
         # Alternatively, the repo could fetch members directly.
         from sqlalchemy import select
@@ -40,7 +37,7 @@ class OrganizationService:
             .where(
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.organization_id == organization_id,
-                Organization.is_active == True,
+                Organization.is_active.is_(True),
             )
         )
         result = await self.uow.session.execute(stmt)

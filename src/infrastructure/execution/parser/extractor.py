@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Any
 from src.infrastructure.execution.parser.schemas import (
     EvidenceType,
-    NormalizedCodeRepresentation,
-    ParseStatus,
     StructuralObservation,
 )
 

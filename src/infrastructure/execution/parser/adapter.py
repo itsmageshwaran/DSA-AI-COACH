@@ -1,5 +1,5 @@
 from typing import Protocol
-from src.infrastructure.execution.parser.schemas import NormalizedCodeRepresentation, ParseStatus
+from src.infrastructure.execution.parser.schemas import NormalizedCodeRepresentation
 
 class LanguageAdapter(Protocol):
     """Protocol for language-specific syntax parsers."""

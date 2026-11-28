@@ -11,7 +11,6 @@ from src.infrastructure.ai.guardrails.input_guard import input_guardrail
 from src.infrastructure.ai.prompts.context_builder import prune_code_context
 from src.infrastructure.ai.prompts.templates import socratic_tutor_template
 from src.infrastructure.ai.schemas import LLMMessage, TaskType
-from src.infrastructure.ai.telemetry import record_llm_telemetry
 from src.modules.ai.schemas import (
     AIGenerateRequest,
     AIGenerateResponse,
