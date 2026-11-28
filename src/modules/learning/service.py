@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import TypedDict
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 
@@ -22,7 +24,15 @@ from src.infrastructure.repositories.learning_repository import (
     ProgressRepository,
     SubmissionRepository,
 )
+from src.modules.learning.achievement_service import UnlockedAchievement
 from src.modules.learning.schemas import ConceptMasteryResponse, ProgressSummaryResponse
+
+
+class ExerciseSubmissionOutcome(TypedDict):
+    """Result returned when persisting a learning exercise submission."""
+
+    submission: Submission
+    new_achievements: list[UnlockedAchievement]
 
 
 async def enroll_user_in_path(uow: UnitOfWork, user_id: str, learning_path_id: str) -> Enrollment:
@@ -146,7 +156,7 @@ async def submit_exercise(
     code: str, 
     verification_type: str = "INTERNAL_EXECUTION",
     source_platform: str | None = None
-) -> dict:
+) -> ExerciseSubmissionOutcome:
     """Submit code for an exercise and evaluate simple correctness criteria."""
     exercise_repo = ExerciseRepository(uow.session)
     exercise = await exercise_repo.get_by_id(exercise_id)
@@ -154,6 +164,7 @@ async def submit_exercise(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found")
 
     # External completions do not require sandbox execution
+    actual_verification_type: str | None = None
     if verification_type in ["USER_CONFIRMED_COMPLETION", "AUTHORIZED_EXTERNAL_VERIFICATION"]:
         sub_status = "passed"
         feedback = f"Externally verified via {source_platform or 'unknown source'}."
@@ -178,7 +189,7 @@ async def submit_exercise(
     submission_repo = SubmissionRepository(uow.session)
     created = await submission_repo.create(submission)
     
-    new_achievements = []
+    new_achievements: list[UnlockedAchievement] = []
     if sub_status == "passed":
         # Automatically mark associated lesson completed
         # Score is 100 for INTERNAL_EXECUTION, 20 for USER_CONFIRMED_COMPLETION
@@ -211,7 +222,7 @@ async def submit_external_completion(
     user_id: str, 
     exercise_id: str, 
     source_platform: str
-) -> dict:
+) -> ExerciseSubmissionOutcome:
     """Record an external user-confirmed completion without running sandboxed tests."""
     exercise_repo = ExerciseRepository(uow.session)
     exercise = await exercise_repo.get_by_id(exercise_id)
@@ -255,7 +266,7 @@ async def get_learner_progress(uow: UnitOfWork, user_id: str) -> ProgressSummary
     total_lessons = len(all_lessons)
 
     # Deduplicate by lesson_id to prevent inflated metrics from legacy duplicate records
-    unique_completed_records = {}
+    unique_completed_records: dict[str, Progress] = {}
     for r in user_records:
         if r.completed:
             existing = unique_completed_records.get(r.lesson_id)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domain.auth.models import User
 from src.infrastructure.database.dependencies import get_db_session
 from src.modules.auth.dependencies import get_current_active_user
+from src.modules.billing.rate_limit import rate_limit
 from src.modules.ai.schemas import (
     AIGenerateRequest,
     AIGenerateResponse,
@@ -30,6 +31,7 @@ router = APIRouter()
     status_code=status.HTTP_200_OK,
     response_model=AIGenerateResponse,
     tags=["AI Gateway"],
+    dependencies=[Depends(rate_limit(requests=30, window=60, policy="user_or_ip", scope="ai_generate"))],
 )
 async def generate_completion(
     request: AIGenerateRequest,
@@ -46,6 +48,7 @@ async def generate_completion(
     status_code=status.HTTP_200_OK,
     response_model=SocraticHintResponse,
     tags=["AI Gateway"],
+    dependencies=[Depends(rate_limit(requests=30, window=60, policy="user_or_ip", scope="ai_hint"))],
 )
 async def generate_socratic_hint(
     request: SocraticHintRequest,
@@ -60,6 +63,7 @@ async def generate_socratic_hint(
     "/generate/stream",
     name="ai-generate-stream",
     tags=["AI Gateway"],
+    dependencies=[Depends(rate_limit(requests=20, window=60, policy="user_or_ip", scope="ai_stream"))],
 )
 async def generate_stream(
     request: AIGenerateRequest,
@@ -86,9 +90,9 @@ async def get_ai_usage(
     current_user: Annotated[User, Depends(get_current_active_user)],
     user_id: str | None = None,
     all_users: bool = False,
-) -> dict:
+) -> dict[str, Any]:
     """Retrieve authenticated token consumption, request counts, and estimated costs in USD.
-    
+
     Scoped strictly to the requesting user. Administrators/superusers may view system-wide
     or user-specific metrics.
     """
@@ -97,7 +101,43 @@ async def get_ai_usage(
 
     if is_admin and all_users:
         return usage_tracker.get_summary(user_id=None)
-    elif is_admin and user_id:
+    if is_admin and user_id:
         return usage_tracker.get_summary(user_id=user_id)
 
     return usage_tracker.get_summary(user_id=current_user.id)
+
+
+@router.get(
+    "/tutor-sessions/latest",
+    name="ai-tutor-session-latest",
+    status_code=status.HTTP_200_OK,
+    tags=["AI Gateway"],
+)
+async def get_latest_tutor_session(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    exercise_id: str | None = None,
+) -> dict[str, Any]:
+    """Retrieve the authenticated user's latest saved Socratic tutor session for continuity."""
+    import json as _json
+    from sqlalchemy import desc, select
+    from src.domain.learning.models import TutorSession
+
+    stmt = select(TutorSession).where(TutorSession.user_id == current_user.id)
+    if exercise_id:
+        stmt = stmt.where(TutorSession.exercise_id == exercise_id)
+    stmt = stmt.order_by(desc(TutorSession.updated_at)).limit(1)
+    result = await db.execute(stmt)
+    sess = result.scalars().first()
+    if not sess:
+        return {"session_id": None, "messages": []}
+    try:
+        msgs = _json.loads(sess.messages_json or "[]")
+    except Exception:
+        msgs = []
+    return {
+        "session_id": sess.id,
+        "exercise_id": sess.exercise_id,
+        "messages": msgs,
+        "updated_at": sess.updated_at.isoformat() if sess.updated_at else None,
+    }

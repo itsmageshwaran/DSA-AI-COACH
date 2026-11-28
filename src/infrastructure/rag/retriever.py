@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from typing import Any
 
 from src.infrastructure.cache.cache import Cache
 from src.infrastructure.cache.keys import CacheKey
@@ -113,8 +112,11 @@ class HybridRAGRetriever:
         query_clean = query.strip()
         corpus_version = "v16"
         svc = self.store.embedding_service
-        signature = f"c_{corpus_version}:m_{svc.model_identifier}:d_{svc.dimension}:k_{top_k}:t_{self.relevance_threshold}"
-        query_hash = hashlib.sha256(f"{signature}:{query_clean.lower()}".encode("utf-8")).hexdigest()[:16]
+        signature = (
+            f"c_{corpus_version}:m_{svc.model_identifier}:d_{svc.dimension}:"
+            f"k_{top_k}:t_{self.relevance_threshold}"
+        )
+        query_hash = hashlib.sha256(f"{signature}:{query_clean.lower()}".encode()).hexdigest()[:16]
         cache_key = CacheKey.custom("rag", f"query:{query_hash}")
 
         # 1. Check Redis Cache
@@ -133,8 +135,13 @@ class HybridRAGRetriever:
             except Exception:
                 pass  # Transparent degraded mode when Redis is unavailable
 
-        # 2. Vector search
-        vector_results = await self.store.search(query_clean, top_k=top_k * 3, service=svc)
+        # 2. Vector search (canonical corpus only unless explicitly scoped in upload search)
+        vector_results = await self.store.search(
+            query_clean,
+            top_k=top_k * 3,
+            service=svc,
+            include_user_uploads=False,
+        )
 
         # 3. Hybrid score combining dense cosine similarity and BM25
         hybrid_results: list[SearchResult] = []

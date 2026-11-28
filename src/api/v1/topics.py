@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +21,7 @@ async def get_topic_preview(
     topic_identifier: str,
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_async_session)
-) -> dict:
+) -> dict[str, Any]:
     """Retrieve full structured 4-phase learning journey for a DSA concept."""
     preferred_lang = (
         current_user.profile.preferred_language

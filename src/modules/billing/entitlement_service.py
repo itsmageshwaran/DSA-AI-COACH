@@ -84,10 +84,10 @@ class EntitlementService:
         if sub and sub.plan and sub.plan.limits:
             limits.update(sub.plan.limits)
 
-        # Guarantee high daily demo limits
-        if limits.get("tutor_messages_daily", 0) < 500:
+        # Guarantee high daily demo limits while preserving unlimited (-1) tiers
+        if 0 <= limits.get("tutor_messages_daily", 0) < 500:
             limits["tutor_messages_daily"] = 1000
-        if limits.get("ai_requests_daily", 0) < 500:
+        if 0 <= limits.get("ai_requests_daily", 0) < 500:
             limits["ai_requests_daily"] = 1000
 
         return limits

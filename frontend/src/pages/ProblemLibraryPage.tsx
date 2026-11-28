@@ -1,223 +1,342 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Play, Code2, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Play, Code2, CheckCircle2, Circle, Filter, RotateCcw } from 'lucide-react';
 import { learningApi } from '../services/learning';
 import type { Exercise } from '../services/learning';
-import { Card, CardContent } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
+import { DifficultyBadge, TierBadge } from '../components/ui/DifficultyBadge';
 import { Skeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
+import { StateBanner } from '../components/ui/StateBanner';
 import { cn } from '../lib/utils';
+
+type StatusTab = 'all' | 'todo' | 'completed';
+type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
 
 export function ProblemLibraryPage() {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'all' | 'todo' | 'completed'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<StatusTab>('all');
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('all');
+  const [conceptFilter, setConceptFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    async function loadExercises() {
-      try {
-        const data = await learningApi.getExercises();
-        setExercises(data);
-      } catch (err: any) {
-        if (err.message?.includes('BACKEND_MISSING')) {
-          setError(err.message);
-        } else {
-          setError('Failed to load exercises.');
-        }
-      } finally {
-        setIsLoading(false);
-      }
+    const qParam = searchParams.get('q') || '';
+    setSearchQuery(qParam);
+  }, [searchParams]);
+
+  const loadExercises = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await learningApi.getExercises();
+      setExercises(data);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load exercises from backend.');
+    } finally {
+      setIsLoading(false);
     }
-    loadExercises();
   }, []);
 
-  const filteredExercises = exercises.filter(ex => {
-    const matchesSearch = ex.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          (ex.concept_name && ex.concept_name.toLowerCase().includes(searchQuery.toLowerCase()));
-    
-    if (activeTab === 'completed') return matchesSearch && ex.is_completed;
-    if (activeTab === 'todo') return matchesSearch && !ex.is_completed;
-    return matchesSearch;
-  });
+  useEffect(() => {
+    loadExercises();
+  }, [loadExercises]);
 
-  const getDifficultyColor = (diff: string | undefined) => {
-    if (!diff) return "bg-surface-muted text-text-secondary border-border";
-    const d = diff.toLowerCase();
-    if (d.includes('easy')) return "bg-success-subtle text-success border-success/25";
-    if (d.includes('medium')) return "bg-warning-subtle text-warning border-warning/25";
-    if (d.includes('hard')) return "bg-error-subtle text-error border-error/25";
-    return "bg-accent-subtle text-accent border-accent/25";
+  const concepts = useMemo(() => {
+    const unique = new Set<string>();
+    exercises.forEach((ex) => {
+      const label = ex.required_concept || ex.concept_name;
+      if (label) unique.add(label);
+    });
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [exercises]);
+
+  const filteredExercises = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return exercises.filter((ex) => {
+      const conceptLabel = ex.required_concept || ex.concept_name || '';
+      const matchesSearch =
+        !q ||
+        ex.title.toLowerCase().includes(q) ||
+        conceptLabel.toLowerCase().includes(q) ||
+        (ex.company_tags && ex.company_tags.toLowerCase().includes(q));
+
+      if (!matchesSearch) return false;
+      if (activeTab === 'completed' && !ex.is_completed) return false;
+      if (activeTab === 'todo' && ex.is_completed) return false;
+
+      if (difficultyFilter !== 'all') {
+        const d = (ex.difficulty || 'easy').toLowerCase();
+        if (difficultyFilter === 'hard') {
+          if (!d.includes('hard') && !d.includes('advanced')) return false;
+        } else if (!d.includes(difficultyFilter)) {
+          return false;
+        }
+      }
+
+      if (conceptFilter !== 'all' && conceptLabel !== conceptFilter) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [exercises, searchQuery, activeTab, difficultyFilter, conceptFilter]);
+
+  const hasActiveFilters =
+    activeTab !== 'all' || difficultyFilter !== 'all' || conceptFilter !== 'all' || searchQuery.trim().length > 0;
+
+  const clearFilters = () => {
+    setActiveTab('all');
+    setDifficultyFilter('all');
+    setConceptFilter('all');
+    setSearchQuery('');
+    if (searchParams.has('q')) {
+      setSearchParams({});
+    }
   };
 
   return (
     <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col min-w-0 pb-24 animate-fade-in font-sans text-text-primary">
-      <header className="mb-6 sm:mb-8 shrink-0">
-        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-text-primary tracking-tight">Problem Library</h1>
-        <p className="text-text-secondary mt-2 text-sm sm:text-base max-w-2xl">
-          Practice your algorithm skills with our curated collection of coding challenges.
-        </p>
+      <header className="mb-6 shrink-0 flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border pb-5">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-text-primary tracking-tight">Problem Library</h1>
+          <p className="text-text-secondary mt-1.5 text-sm max-w-2xl">
+            Practice core data structures and algorithms with server-verified test execution and Miss Minutes guidance.
+          </p>
+        </div>
+        {!isLoading && !error && (
+          <div className="text-xs font-medium text-text-muted shrink-0">
+            Showing <span className="font-bold text-text-primary">{filteredExercises.length}</span> of{' '}
+            <span className="font-bold text-text-primary">{exercises.length}</span> problems
+          </div>
+        )}
       </header>
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-6 shrink-0">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 sm:w-5 sm:h-5 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-          <Input 
-            type="text" 
-            placeholder="Search problems by name or concept..." 
-            className="pl-10 h-10 sm:h-11 text-xs sm:text-sm bg-surface"
+      {/* Search + Filters */}
+      <div className="flex flex-col lg:flex-row gap-3 mb-5 shrink-0">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+          <Input
+            type="search"
+            aria-label="Filter problems by title, concept, or company tag"
+            placeholder="Search by problem, concept, or company..."
+            className="pl-9 bg-surface text-sm"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchQuery(val);
+              if (!val && searchParams.has('q')) {
+                setSearchParams({});
+              }
+            }}
           />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-surface border border-border rounded-lg p-1" role="group" aria-label="Difficulty filter">
+            {(['all', 'easy', 'medium', 'hard'] as DifficultyFilter[]).map((diff) => (
+              <button
+                key={diff}
+                type="button"
+                onClick={() => setDifficultyFilter(diff)}
+                aria-pressed={difficultyFilter === diff}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors cursor-pointer focus-ring min-h-[32px]',
+                  difficultyFilter === diff
+                    ? 'bg-accent-subtle text-accent border border-accent-border'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover border border-transparent'
+                )}
+              >
+                {diff}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative flex items-center">
+            <Filter className="w-3.5 h-3.5 text-text-muted absolute left-2.5 pointer-events-none" />
+            <select
+              aria-label="Filter by concept"
+              value={conceptFilter}
+              onChange={(e) => setConceptFilter(e.target.value)}
+              className="h-10 pl-8 pr-3 rounded-lg border border-border bg-surface text-xs font-medium text-text-primary focus-ring cursor-pointer"
+            >
+              <option value="all">All Concepts</option>
+              {concepts.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1.5 text-xs">
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="flex border-b border-border mb-6 shrink-0 overflow-x-auto no-scrollbar">
+      {/* Status Tabs */}
+      <div className="flex border-b border-border mb-5 shrink-0 overflow-x-auto no-scrollbar" role="tablist" aria-label="Completion status filter">
         {[
-          { id: 'all', label: 'All Problems', count: exercises.length },
-          { id: 'todo', label: 'To Do', count: exercises.filter(e => !e.is_completed).length },
-          { id: 'completed', label: 'Completed', count: exercises.filter(e => e.is_completed).length }
-        ].map(tab => (
+          { id: 'all' as StatusTab, label: 'All Problems', count: exercises.length },
+          { id: 'todo' as StatusTab, label: 'To Do', count: exercises.filter((e) => !e.is_completed).length },
+          { id: 'completed' as StatusTab, label: 'Completed', count: exercises.filter((e) => e.is_completed).length },
+        ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
             className={cn(
-              "px-4 sm:px-6 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer",
-              activeTab === tab.id 
-                ? "border-primary text-primary" 
-                : "border-transparent text-text-secondary hover:text-text-primary hover:border-border-hover"
+              'px-4 sm:px-5 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 cursor-pointer focus-ring',
+              activeTab === tab.id
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border-hover'
             )}
           >
-            {tab.label}
-            <span className={cn(
-              "text-[11px] px-2 py-0.5 rounded-full font-bold",
-              activeTab === tab.id ? "bg-accent-subtle text-accent" : "bg-surface-muted text-text-muted"
-            )}>
+            <span>{tab.label}</span>
+            <span
+              className={cn(
+                'text-[11px] px-2 py-0.5 rounded-full font-bold',
+                activeTab === tab.id ? 'bg-accent-subtle text-accent' : 'bg-surface-muted text-text-muted'
+              )}
+            >
               {tab.count}
             </span>
           </button>
         ))}
       </div>
 
-      <div className="space-y-3 min-w-0">
+      {/* List */}
+      <div className="min-w-0">
         {isLoading ? (
-          <div className="space-y-3">
-            {[1, 2, 3, 4, 5].map(i => (
+          <div className="space-y-2.5">
+            {[1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-20 w-full rounded-xl" />
             ))}
           </div>
         ) : error ? (
-          <Card className="border-error-subtle bg-error-subtle/30">
+          <StateBanner
+            tone="error"
+            title="Problems unavailable"
+            description={error}
+            onRetry={loadExercises}
+          />
+        ) : filteredExercises.length === 0 ? (
+          <Card>
             <EmptyState
               icon={Code2}
-              title="Problems Unavailable"
-              description={error}
+              title="No matching problems"
+              description={
+                hasActiveFilters
+                  ? 'Try adjusting your search query, difficulty, or concept filter.'
+                  : 'No coding problems are currently available.'
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    Clear All Filters
+                  </Button>
+                ) : undefined
+              }
             />
           </Card>
-        ) : filteredExercises.length === 0 ? (
-          <div className="py-12">
-            <EmptyState
-              icon={Code2}
-              title="No problems found"
-              description={searchQuery ? "No matching problems found for your search query." : "No problems currently in this category."}
-            />
-          </div>
         ) : (
-          <div className="space-y-3 min-w-0">
-            {filteredExercises.map(exercise => (
-              <Card 
-                key={exercise.id} 
-                className="hover:border-border-hover transition-all duration-200 cursor-pointer shadow-2xs group min-w-0"
-                onClick={() => navigate(`/workspace/${exercise.id}`)}
-              >
-                <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+          <Card className="divide-y divide-border overflow-hidden shadow-2xs">
+            {filteredExercises.map((exercise) => {
+              const conceptText = exercise.required_concept || exercise.concept_name;
+              const isVerified =
+                exercise.verification_type === 'INTERNAL_EXECUTION' ||
+                exercise.verification_type === 'AUTHORIZED_EXTERNAL_VERIFICATION';
+
+              return (
+                <div
+                  key={exercise.id}
+                  className="p-4 sm:px-5 sm:py-4 hover:bg-surface-hover/60 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 min-w-0"
+                >
                   <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                    <div className={cn(
-                      "w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 transition-colors",
-                      exercise.is_completed 
-                        ? "bg-success-subtle text-success" 
-                        : "bg-surface-muted text-text-muted group-hover:text-text-primary"
-                    )}>
+                    <div
+                      className={cn(
+                        'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border',
+                        exercise.is_completed
+                          ? 'bg-success-subtle text-success border-success/25'
+                          : 'bg-surface-muted text-text-muted border-border'
+                      )}
+                      aria-hidden="true"
+                    >
                       {exercise.is_completed ? (
-                        <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <CheckCircle2 className="w-4 h-4" />
                       ) : (
-                        <div className="w-2.5 h-2.5 rounded-full border-2 border-current"></div>
+                        <Circle className="w-3.5 h-3.5" />
                       )}
                     </div>
-                    
+
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-bold text-sm sm:text-base text-text-primary group-hover:text-accent transition-colors truncate">
+                        <Link
+                          to={`/workspace/${exercise.id}`}
+                          className="font-semibold text-sm sm:text-base text-text-primary hover:text-accent transition-colors truncate focus-ring rounded"
+                        >
                           {exercise.title}
-                        </h2>
-                        {/* Difficulty tier badge (Basic/Intermediate/Advanced) */}
-                        {exercise.difficulty_tier && (
+                        </Link>
+                        <DifficultyBadge difficulty={exercise.difficulty} />
+                        <TierBadge tier={exercise.difficulty_tier} />
+                        {exercise.is_completed && (
                           <Badge
                             variant="outline"
                             className={cn(
-                              "text-[10px] font-semibold capitalize shrink-0",
-                              exercise.difficulty_tier === 'Basic' ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" :
-                              exercise.difficulty_tier === 'Intermediate' ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30" :
-                              "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
+                              'text-[10px] font-semibold',
+                              isVerified
+                                ? 'bg-success-subtle text-success border-success/25'
+                                : 'bg-surface-muted text-text-secondary border-border'
                             )}
                           >
-                            {exercise.difficulty_tier}
+                            {isVerified ? 'Verified' : 'Completed'}
                           </Badge>
                         )}
-                        <Badge
-                          variant="outline"
-                          className={cn("text-[11px] font-semibold capitalize shrink-0", getDifficultyColor(exercise.difficulty))}
-                        >
-                          {exercise.difficulty || 'Easy'}
-                        </Badge>
                       </div>
 
-                      {/* Concept + company row */}
-                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                        {exercise.required_concept && (
-                          <span className="text-[11px] text-accent font-medium truncate max-w-[200px]">
-                            {exercise.required_concept}
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                        {conceptText && (
+                          <span className="text-text-secondary font-medium truncate max-w-[220px]">
+                            {conceptText}
                           </span>
                         )}
-                        {exercise.required_concept && exercise.company_tags && (
-                          <span className="text-text-muted text-[10px]">·</span>
-                        )}
+                        {conceptText && exercise.company_tags && <span aria-hidden="true">·</span>}
                         {exercise.company_tags && (
-                          <span className="text-[11px] text-text-muted font-medium truncate max-w-[180px]">
-                            {exercise.company_tags}
-                          </span>
-                        )}
-                        {!exercise.required_concept && exercise.concept_name && (
-                          <span className="text-xs text-text-muted font-medium truncate">
-                            {exercise.concept_name}
-                          </span>
+                          <span className="truncate max-w-[220px]">{exercise.company_tags}</span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-border/40 sm:border-0">
-                    <span className="text-xs font-semibold text-text-muted sm:hidden">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-border/50 sm:border-0">
+                    <span className="text-xs font-medium text-text-muted sm:hidden">
                       {exercise.is_completed ? 'Completed' : 'To Do'}
                     </span>
-                    <Button 
-                      size="sm" 
-                      variant={exercise.is_completed ? "secondary" : "primary"}
-                      className="gap-1.5 text-xs font-semibold"
+                    <Button
+                      size="sm"
+                      variant={exercise.is_completed ? 'outline' : 'primary'}
+                      onClick={() => navigate(`/workspace/${exercise.id}`)}
+                      className="gap-1.5"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>{exercise.is_completed ? 'Review' : 'Solve'}</span>
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                </div>
+              );
+            })}
+          </Card>
         )}
       </div>
     </div>

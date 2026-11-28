@@ -10,7 +10,7 @@ interface PostSubmissionModalProps {
 
 export function PostSubmissionModal({ submissionResult, onClose }: PostSubmissionModalProps) {
   const navigate = useNavigate();
-  const isAccepted = submissionResult.status === 'accepted';
+  const isAccepted = submissionResult.status?.toLowerCase() === 'accepted';
   const hasAchievements = submissionResult.new_achievements && submissionResult.new_achievements.length > 0;
   const mastery = submissionResult.mastery_update;
   const nextProblem = submissionResult.next_problem;
@@ -20,10 +20,12 @@ export function PostSubmissionModal({ submissionResult, onClose }: PostSubmissio
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300">
       <div className="bg-surface border border-border rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in zoom-in-95 slide-in-from-bottom-4 duration-500">
-        <div className="p-8 flex flex-col relative">
-          <button 
+        <div className="p-6 sm:p-8 flex flex-col relative">
+          <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-full text-text-muted hover:bg-surface-muted hover:text-text-primary transition-colors"
+            aria-label="Close submission summary"
+            className="absolute top-4 right-4 p-2 rounded-lg text-text-muted hover:bg-surface-muted hover:text-text-primary transition-colors focus-ring cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -64,7 +66,7 @@ export function PostSubmissionModal({ submissionResult, onClose }: PostSubmissio
                   <div className="text-[10px] font-bold text-warning uppercase tracking-widest mb-1">
                     Achievement Unlocked
                   </div>
-                  <h3 className="font-bold text-sm text-text-primary mb-1">{achievement.name}</h3>
+                  <h3 className="font-bold text-sm text-text-primary mb-1">{achievement.name || achievement.title || 'Achievement'}</h3>
                   <p className="text-xs text-text-secondary">{achievement.description}</p>
                 </div>
               </div>

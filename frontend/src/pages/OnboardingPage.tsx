@@ -105,10 +105,12 @@ export function OnboardingPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {CAREER_GOALS.map(goal => (
                     <button
+                      type="button"
                       key={goal}
                       onClick={() => setFormData(prev => ({ ...prev, career_goal: goal }))}
+                      aria-pressed={formData.career_goal === goal}
                       className={cn(
-                        "p-4 rounded-xl border text-left font-semibold transition-all duration-200 cursor-pointer shadow-2xs",
+                        "p-4 rounded-xl border text-left font-semibold transition-all duration-150 cursor-pointer shadow-2xs focus-ring min-h-[52px]",
                         formData.career_goal === goal 
                           ? "border-accent bg-accent-subtle text-accent" 
                           : "border-border bg-background text-text-secondary hover:border-border-hover hover:text-text-primary"
@@ -134,10 +136,12 @@ export function OnboardingPage() {
                 <div className="grid gap-3">
                   {EXPERIENCE_LEVELS.map(level => (
                     <button
+                      type="button"
                       key={level}
                       onClick={() => setFormData(prev => ({ ...prev, experience_level: level }))}
+                      aria-pressed={formData.experience_level === level}
                       className={cn(
-                        "p-4 rounded-xl border text-left font-semibold transition-all duration-200 cursor-pointer shadow-2xs",
+                        "p-4 rounded-xl border text-left font-semibold transition-all duration-150 cursor-pointer shadow-2xs focus-ring min-h-[52px]",
                         formData.experience_level === level 
                           ? "border-accent bg-accent-subtle text-accent" 
                           : "border-border bg-background text-text-secondary hover:border-border-hover hover:text-text-primary"
@@ -163,10 +167,12 @@ export function OnboardingPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {LANGUAGES.map(lang => (
                     <button
+                      type="button"
                       key={lang}
                       onClick={() => setFormData(prev => ({ ...prev, preferred_language: lang }))}
+                      aria-pressed={formData.preferred_language === lang}
                       className={cn(
-                        "p-4 rounded-xl border text-left font-semibold capitalize transition-all duration-200 cursor-pointer shadow-2xs",
+                        "p-4 rounded-xl border text-left font-semibold capitalize transition-all duration-150 cursor-pointer shadow-2xs focus-ring min-h-[52px]",
                         formData.preferred_language === lang 
                           ? "border-accent bg-accent-subtle text-accent" 
                           : "border-border bg-background text-text-secondary hover:border-border-hover hover:text-text-primary"

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domain.auth.models import User
+from src.domain.auth.models import User, UserProfile
+from src.infrastructure.database.session import get_async_session
+from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.modules.auth.dependencies import get_current_active_user
-from src.modules.users.schemas import UserResponse
+from src.modules.users.schemas import UserProfileResponse, UserProfileUpdate, UserResponse
 
 router = APIRouter()
 
@@ -29,16 +32,14 @@ async def get_me(
         is_active=current_user.is_active,
         is_superuser=current_user.is_superuser,
         role=role_name,
-        profile=current_user.profile,
+        profile=(
+            UserProfileResponse.model_validate(current_user.profile, from_attributes=True)
+            if current_user.profile
+            else None
+        ),
         created_at=current_user.created_at,
     )
 
-
-from src.modules.users.schemas import UserProfileUpdate, UserProfileResponse
-from src.infrastructure.database.session import get_async_session
-from src.infrastructure.database.unit_of_work import UnitOfWork
-from sqlalchemy.ext.asyncio import AsyncSession
-from src.domain.auth.models import UserProfile
 
 @router.post(
     "/profile",

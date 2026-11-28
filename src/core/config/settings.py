@@ -76,8 +76,8 @@ class Settings(BaseSettings):
     )
     nim_api_key: str = Field(
         "",
-        validation_alias=AliasChoices("DSA_NIM_API_KEY", "NIM_API_KEY"),
-        description="NVIDIA NIM API key (supports DSA_NIM_API_KEY or NIM_API_KEY)",
+        validation_alias=AliasChoices("DSA_NIM_API_KEY", "NIM_API_KEY", "NVIDIA_API_KEY"),
+        description="NVIDIA NIM API key (supports DSA_NIM_API_KEY, NIM_API_KEY, or NVIDIA_API_KEY)",
     )
     nim_base_url: str = Field("https://integrate.api.nvidia.com/v1", description="NVIDIA NIM base URL")
     ai_default_provider: str = Field(
@@ -85,6 +85,36 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DSA_AI_DEFAULT_PROVIDER", "AI_DEFAULT_PROVIDER"),
         description="Default AI Gateway provider ('nim', 'openai', or 'mock')",
     )
+
+    # MongoDB Analytics Settings
+    mongodb_url: str = Field("mongodb://localhost:27017", description="MongoDB connection URI")
+    mongodb_db_name: str = Field("dsa_ai_coach_analytics", description="MongoDB database name")
+
+    # OAuth Settings (GitHub)
+    github_client_id: str = Field("", description="GitHub OAuth App Client ID")
+    github_client_secret: str = Field("", description="GitHub OAuth App Client Secret")
+    github_redirect_uri: str = Field(
+        "http://localhost:5173/auth/callback",
+        description="Authorized OAuth callback URL",
+    )
+
+    # Billing / Stripe Sandbox Settings
+    billing_mode: Literal["mock", "stripe_sandbox", "stripe_live"] = Field(
+        "mock",
+        description="Billing execution mode: mock, stripe_sandbox, or stripe_live",
+    )
+    stripe_secret_key: str = Field("", description="Stripe secret API key (sk_test_... for sandbox)")
+    stripe_webhook_secret: str = Field("", description="Stripe webhook signing secret (whsec_...)")
+    stripe_success_url: str = Field(
+        "http://localhost:5173/progress?checkout=success",
+        description="Checkout success URL",
+    )
+    stripe_cancel_url: str = Field("http://localhost:5173/progress?checkout=cancel", description="Checkout cancel URL")
+
+    # Rate Limiting & Uploads
+    rate_limit_enabled: bool = Field(True, description="Enable API and WebSocket rate limiting")
+    max_upload_size_bytes: int = Field(524288, description="Maximum allowed study note upload size in bytes (512 KB)")
+    upload_storage_dir: str = Field("./data/uploads", description="Directory for validated user study imports")
 
     model_config = SettingsConfigDict(
         env_file=".env",

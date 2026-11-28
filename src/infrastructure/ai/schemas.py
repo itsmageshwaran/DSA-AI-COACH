@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -16,11 +17,22 @@ class TaskType(str, Enum):
     GENERAL_QA = "GENERAL_QA"
 
 
+class ToolCall(BaseModel):
+    """Validated model-requested tool call."""
+
+    id: str = Field(..., description="Unique tool call identifier")
+    name: str = Field(..., description="Registered tool name")
+    arguments: dict[str, Any] = Field(default_factory=dict, description="Parsed tool arguments")
+
+
 class LLMMessage(BaseModel):
     """Single turn message in LLM conversation context."""
 
-    role: str = Field(..., description="Role of message sender ('system', 'user', 'assistant')")
-    content: str = Field(..., description="Message body content")
+    role: str = Field(..., description="Role of message sender ('system', 'user', 'assistant', 'tool')")
+    content: str = Field(default="", description="Message body content")
+    tool_calls: list[dict[str, Any]] | None = Field(default=None, description="Assistant tool call payloads")
+    tool_call_id: str | None = Field(default=None, description="Matching tool call ID for role='tool'")
+    name: str | None = Field(default=None, description="Optional tool or participant name")
 
 
 class LLMResponse(BaseModel):
@@ -28,14 +40,16 @@ class LLMResponse(BaseModel):
 
     model_config = ConfigDict(protected_namespaces=())
 
-    content: str = Field(..., description="Generated message response text")
+    content: str = Field(default="", description="Generated message response text")
     model_name: str = Field(..., description="Model identifier used for generation")
-    provider_name: str = Field(..., description="Provider identifier ('openai', 'anthropic', 'mock')")
+    provider_name: str = Field(..., description="Provider identifier ('nim', 'openai', 'mock')")
     prompt_tokens: int = Field(default=0, description="Tokens used in prompt")
     completion_tokens: int = Field(default=0, description="Tokens used in completion")
     total_tokens: int = Field(default=0, description="Total tokens consumed")
     latency_ms: float = Field(default=0.0, description="Round-trip generation latency in milliseconds")
     finish_reason: str = Field(default="stop", description="Generation termination reason")
+    tool_calls: list[ToolCall] = Field(default_factory=list, description="Model-requested tool calls")
+    supports_tool_calling: bool = Field(default=False, description="Whether provider/model supported tool calling")
 
 
 class GuardrailValidationResult(BaseModel):

@@ -134,6 +134,36 @@ class Cache:
         mem_success = in_memory_fallback.delete(key)
         return redis_success or mem_success
 
+    async def consume(self, key: str) -> Any | None:
+        """Atomically read and delete a one-time cache entry (prevents state replay races)."""
+        client = self._client
+        if client is not None:
+            try:
+                # Compatible with Redis >= 2.0 (MULTI/EXEC GET+DEL) as well as newer versions
+                pipe = client.pipeline(transaction=True)
+                pipe.get(key)
+                pipe.delete(key)
+                results = await pipe.execute()
+                raw_val = results[0] if results else None
+                in_memory_fallback.delete(key)
+                if raw_val is None:
+                    return None
+                try:
+                    return json.loads(raw_val)
+                except (json.JSONDecodeError, TypeError):
+                    return raw_val
+            except (RedisError, OSError, Exception) as exc:
+                logger.warning("Cache consume error. Falling back to in-memory store.", key=key, error=str(exc))
+
+        raw_mem = in_memory_fallback.get(key)
+        if raw_mem is None:
+            return None
+        in_memory_fallback.delete(key)
+        try:
+            return json.loads(raw_mem)
+        except (json.JSONDecodeError, TypeError):
+            return raw_mem
+
     async def exists(self, key: str) -> bool:
         """Check if key exists in cache."""
         client = self._client

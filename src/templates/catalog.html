@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSA AI Coach — Public Course &amp; Problem Catalogue (SSR)</title>
+  <meta name="description" content="Server-rendered public DSA curriculum catalogue featuring {{ total_courses }} courses, {{ total_concepts }} core concepts, and {{ total_exercises }} coding challenges." />
+  <style>
+    :root { --bg: #0f172a; --surface: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #f97316; --blue: #38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+    header { border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; background: rgba(15, 23, 42, 0.95); }
+    .brand { font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; gap: 0.6rem; color: var(--text); text-decoration: none; }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: rgba(249, 115, 22, 0.15); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.35); }
+    main { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+    .hero { background: linear-gradient(135deg, rgba(249, 115, 22, 0.12), rgba(56, 189, 248, 0.08)); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; margin-bottom: 2rem; }
+    .hero h1 { margin: 0.5rem 0; font-size: 2rem; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+    .btn { display: inline-block; padding: 0.65rem 1.2rem; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-secondary { border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; }
+    .stat-num { font-size: 1.65rem; font-weight: 800; color: var(--blue); }
+    .filters { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; align-items: center; }
+    .filters input, .filters select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+    footer { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.8rem; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/catalog">
+      <span>DSA AI Coach</span>
+      <span class="badge">Server-Side Rendered</span>
+    </a>
+    <nav class="cta-row" style="margin-top: 0;">
+      <a class="btn btn-secondary" href="/docs">API Docs</a>
+      <a class="btn btn-primary" href="/login">Launch Workspace</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="badge">Public Curriculum Catalogue</span>
+      <h1>Master Data Structures, Algorithms &amp; Core JavaScript with Miss Minutes</h1>
+      <p style="color: var(--muted); max-width: 720px;">
+        Explore our live database-backed curriculum before signing in. This public route is dynamically rendered on the server per request via FastAPI + Jinja2 while the interactive coding studio runs in the authenticated React workspace.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="/login">Sign In / Start Practicing</a>
+        <a class="btn btn-secondary" href="#problems">Browse {{ total_exercises }} Problems</a>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="Curriculum metrics">
+      <div class="stat-card">
+        <div class="stat-num">{{ total_courses }}</div>
+        <div class="meta">Structured Courses</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">{{ total_concepts }}</div>
+        <div class="meta">Core Algorithmic Concepts</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">{{ total_exercises }}</div>
+        <div class="meta">Executable Challenges</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">{{ rendered_at }}</div>
+        <div class="meta">Rendered On Server (UTC)</div>
+      </div>
+    </section>
+
+    <section style="margin-bottom: 2.5rem;">
+      <h2>Courses &amp; Learning Tracks</h2>
+      {% if courses %}
+      <div class="grid">
+        {% for course in courses %}
+        <article class="card">
+          <h3 style="margin-top: 0;">{{ course.title }}</h3>
+          <p class="meta">{{ course.description or "Structured algorithmic mastery track." }}</p>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="meta">No courses seeded yet. Run <code>python scripts/seed_dsa_data.py</code> to populate the curriculum.</p>
+      {% endif %}
+    </section>
+
+    <section id="problems">
+      <h2>Public Problem Catalogue</h2>
+      <form class="filters" method="get" action="/catalog">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Filter by title or concept..." />
+        <select name="difficulty">
+          <option value="">All difficulties</option>
+          <option value="easy" {% if selected_difficulty == "easy" %}selected{% endif %}>Easy</option>
+          <option value="medium" {% if selected_difficulty == "medium" %}selected{% endif %}>Medium</option>
+          <option value="hard" {% if selected_difficulty == "hard" %}selected{% endif %}>Hard</option>
+        </select>
+        <button class="btn btn-primary" type="submit" style="border: 0; cursor: pointer;">Apply Filter</button>
+      </form>
+
+      {% if exercises %}
+      <div class="grid">
+        {% for ex in exercises %}
+        <article class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <strong>{{ ex.title }}</strong>
+            <span class="badge">{{ ex.difficulty }}</span>
+          </div>
+          <p class="meta">Concept: {{ ex.concept_name }}{% if ex.company_tags %} · {{ ex.company_tags }}{% endif %}</p>
+          <p style="font-size: 0.85rem; color: var(--muted);">{{ ex.instructions[:140] }}{% if ex.instructions|length > 140 %}...{% endif %}</p>
+          <a class="meta" style="color: var(--blue); text-decoration: none;" href="/workspace/{{ ex.id }}">Open in Workspace &rarr;</a>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="meta">No exercises matched your current filter.</p>
+      {% endif %}
+    </section>
+  </main>
+
+  <footer>
+    DSA AI Coach · Server-Rendered Public Catalogue (Jinja2 + SQLAlchemy) · Rendered at {{ rendered_at }}
+  </footer>
+</body>
+</html>

@@ -7,22 +7,34 @@ for each test.
 from __future__ import annotations
 
 import os
-os.environ["DSA_DATABASE_URL"] = "sqlite+aiosqlite:///file:testmem?mode=memory&cache=shared&uri=true"
-os.environ["DSA_ENVIRONMENT"] = "development"
-
 from collections.abc import AsyncGenerator
+
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from src.infrastructure.database.models import Base
-from src.infrastructure.database.engine import engine
-from src.main import create_app
-from src.infrastructure.ai.gateway import ai_gateway
+
+def pytest_configure() -> None:
+    """Configure isolated in-memory test database before importing application modules."""
+    os.environ["DSA_DATABASE_URL"] = "sqlite+aiosqlite:///file:testmem?mode=memory&cache=shared&uri=true"
+    os.environ["DSA_ENVIRONMENT"] = "development"
+
 
 @pytest.fixture(autouse=True)
-def mock_ai_gateway():
+def _reset_rate_limiter_fixture() -> AsyncGenerator[None, None]:
+    """Ensure in-memory rate limit buckets start clean for every test."""
+    from src.modules.billing.rate_limit import reset_rate_limit_memory
+
+    reset_rate_limit_memory()
+    yield
+    reset_rate_limit_memory()
+
+
+@pytest.fixture(autouse=True)
+def _mock_ai_gateway_fixture() -> AsyncGenerator[None, None]:
     """Ensure ai_gateway uses mock provider for tests."""
+    from src.infrastructure.ai.gateway import ai_gateway
+
     original_provider = ai_gateway.default_provider_name
     ai_gateway.default_provider_name = "mock"
     yield
@@ -36,20 +48,25 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture(autouse=True)
-async def prepare_database() -> None:
+async def _prepare_database_fixture() -> None:
     """Ensure clean test tables before each test."""
+    from src.infrastructure.database.engine import engine
+    from src.infrastructure.database.models import Base
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
 
-@pytest.fixture
+@pytest.fixture()
 def app() -> FastAPI:
-    """Instantiate fresh application instance via create_app()."""
+    """Instantiate fresh application instance via create_app."""
+    from src.main import create_app
+
     return create_app()
 
 
-@pytest.fixture
+@pytest.fixture()
 async def client(app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
     """Provide an async test client for the application."""
     transport = ASGITransport(app=app)
@@ -57,7 +74,7 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
 
-@pytest.fixture
+@pytest.fixture()
 async def auth_client(client: AsyncClient) -> AsyncClient:
     """Provide an authenticated async test client."""
     user_reg = {"email": "test_auth_client@example.com", "password": "Password123", "full_name": "Test Client"}

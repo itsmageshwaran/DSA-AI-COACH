@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 from pydantic import BaseModel, Field
 
 from src.infrastructure.execution.schemas import ExecutionResult, TestCaseInput
+from src.modules.learning.achievement_service import UnlockedAchievement
+from src.modules.learning.recommendation_service import NextProblemRecommendation
+
+
+class MasteryUpdatePayload(TypedDict):
+    """Concept mastery delta after an accepted submission."""
+
+    concept: str
+    old_percentage: float
+    new_percentage: float
 
 
 class ExecutionRunRequest(BaseModel):
@@ -43,6 +55,8 @@ class ExecutionSubmitResponse(BaseModel):
     status: str
     execution: ExecutionResult
     progress_updated: bool
-    new_achievements: list = Field(default_factory=list, description="Newly unlocked achievements")
-    mastery_update: dict | None = None
-    next_problem: dict | None = None
+    new_achievements: list[UnlockedAchievement] = Field(
+        default_factory=list, description="Newly unlocked achievements"
+    )
+    mastery_update: MasteryUpdatePayload | None = None
+    next_problem: NextProblemRecommendation | None = None

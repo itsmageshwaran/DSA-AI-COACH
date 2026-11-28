@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator
+from typing import Any
 
 from src.infrastructure.ai.schemas import LLMMessage, LLMResponse
+
+
+class ToolCallingUnsupportedError(Exception):
+    """Raised when a provider or model does not support native function/tool calling."""
 
 
 class BaseLLMProvider(ABC):
@@ -14,12 +19,16 @@ class BaseLLMProvider(ABC):
     @property
     @abstractmethod
     def name(self) -> str:
-        """Provider identifier name (e.g., 'openai', 'anthropic', 'mock')."""
+        """Provider identifier name (e.g., 'openai', 'nim', 'mock')."""
 
     @property
     @abstractmethod
     def supported_models(self) -> list[str]:
         """List of supported model identifiers."""
+
+    def supports_tool_calling(self, model: str | None = None) -> bool:
+        """Return True if the provider/model supports native OpenAI-compatible tool calling."""
+        return False
 
     @abstractmethod
     async def generate(
@@ -28,6 +37,8 @@ class BaseLLMProvider(ABC):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
     ) -> LLMResponse:
         """Generate complete LLM response asynchronously."""
 

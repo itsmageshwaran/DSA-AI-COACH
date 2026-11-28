@@ -14,6 +14,8 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify plaintext password against stored bcrypt hash."""
+    if not hashed_password or not hashed_password.startswith("$2"):
+        return False
     pw_bytes = plain_password.encode("utf-8")[:72]
     hash_bytes = hashed_password.encode("utf-8")
     return bool(bcrypt.checkpw(pw_bytes, hash_bytes))
