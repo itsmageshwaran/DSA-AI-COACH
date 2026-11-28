@@ -42,7 +42,7 @@ class SocraticCoachingOutput(BaseModel):
         """Reject non-strings, nulls, or whitespace-only values."""
         if not isinstance(value, str):
             msg = "Field must be a valid string."
-            raise TypeError(msg)
+            raise ValueError(msg)  # noqa: TRY004 - Pydantic validators use ValueError for input rejection.
         cleaned = value.strip()
         if not cleaned:
             msg = "Field cannot be empty or whitespace-only."
