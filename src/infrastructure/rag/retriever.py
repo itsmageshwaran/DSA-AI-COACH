@@ -113,8 +113,7 @@ class HybridRAGRetriever:
         corpus_version = "v16"
         svc = self.store.embedding_service
         signature = (
-            f"c_{corpus_version}:m_{svc.model_identifier}:d_{svc.dimension}:"
-            f"k_{top_k}:t_{self.relevance_threshold}"
+            f"c_{corpus_version}:m_{svc.model_identifier}:d_{svc.dimension}:k_{top_k}:t_{self.relevance_threshold}"
         )
         query_hash = hashlib.sha256(f"{signature}:{query_clean.lower()}".encode()).hexdigest()[:16]
         cache_key = CacheKey.custom("rag", f"query:{query_hash}")

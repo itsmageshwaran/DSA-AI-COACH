@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, tzinfo, UTC
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -26,12 +26,12 @@ def resolve_timezone(tz_name: str | None) -> tuple[tzinfo, str]:
     """Validate and resolve an IANA timezone name, falling back safely to UTC."""
     candidate = (tz_name or "UTC").strip() or "UTC"
     if candidate.upper() == "UTC":
-        return timezone.utc, "UTC"
+        return UTC, "UTC"
     try:
         return ZoneInfo(candidate), candidate
     except (ZoneInfoNotFoundError, ModuleNotFoundError):
         logger.warning("Unknown timezone requested; defaulting to UTC", requested_tz=candidate)
-        return timezone.utc, "UTC"
+        return UTC, "UTC"
 
 
 async def generate_user_learning_summary(
@@ -48,9 +48,9 @@ async def generate_user_learning_summary(
     without an explicitly configured delivery integration.
     """
     tz, normalized_tz = resolve_timezone(tz_name)
-    reference_now = now_utc or datetime.now(timezone.utc)
+    reference_now = now_utc or datetime.now(UTC)
     if reference_now.tzinfo is None:
-        reference_now = reference_now.replace(tzinfo=timezone.utc)
+        reference_now = reference_now.replace(tzinfo=UTC)
     local_now = reference_now.astimezone(tz)
     period_key = local_now.strftime("%Y-%m-%d")
 
@@ -182,7 +182,7 @@ async def get_user_revision_digest(
 ) -> dict[str, Any]:
     """Return currently due concept revisions and recent scheduled learning summaries."""
     _, normalized_tz = resolve_timezone(tz_name)
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(UTC)
 
     due_stmt = (
         select(ConceptReviewState, Concept.name)

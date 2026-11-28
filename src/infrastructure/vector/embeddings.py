@@ -82,14 +82,17 @@ class SubwordHashEmbeddingService(BaseEmbeddingService):
 
     @property
     def model_identifier(self) -> str:
+        """Return the stable identifier for this embedding model."""
         return self._model_identifier
 
     @property
     def dimension(self) -> int:
+        """Return the number of dimensions in generated vectors."""
         return self._dimension
 
     @property
     def is_semantic(self) -> bool:
+        """Return whether this provider produces learned semantic vectors."""
         return False
 
     def _tokenize(self, text: str) -> list[str]:
@@ -144,14 +147,17 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
 
     @property
     def model_identifier(self) -> str:
+        """Return the stable identifier for this embedding model."""
         return self._model_identifier
 
     @property
     def dimension(self) -> int:
+        """Return the number of dimensions in generated vectors."""
         return self._dimension
 
     @property
     def is_semantic(self) -> bool:
+        """Return whether this provider produces learned semantic vectors."""
         return True
 
     def generate_embedding(self, text: str) -> list[float]:
@@ -163,9 +169,8 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
 
         api_key = settings.openai_api_key
         if not api_key or api_key.strip() in ("", "mock-key"):
-            raise EmbeddingConfigurationError(
-                "OpenAI embedding provider is unconfigured. Set DSA_OPENAI_API_KEY or OPENAI_API_KEY."
-            )
+            msg = "OpenAI embedding provider is unconfigured. Set DSA_OPENAI_API_KEY or OPENAI_API_KEY."
+            raise EmbeddingConfigurationError(msg)
 
         import httpx
 
@@ -181,9 +186,8 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
                 )
                 if res.status_code != 200:
                     sanitized_body = res.text.replace(api_key.strip(), "[REDACTED]")[:250]
-                    raise EmbeddingProviderError(
-                        f"OpenAI embedding provider returned HTTP {res.status_code}: {sanitized_body}"
-                    )
+                    msg = f"OpenAI embedding provider returned HTTP {res.status_code}: {sanitized_body}"
+                    raise EmbeddingProviderError(msg)
 
                 data = res.json()
                 embedding: list[float] = [float(val) for val in data["data"][0]["embedding"]]
@@ -212,7 +216,8 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
 
         except httpx.RequestError as exc:
             sanitized_exc = str(exc).replace(api_key.strip(), "[REDACTED]")
-            raise EmbeddingProviderError(f"OpenAI embedding network error: {sanitized_exc}") from exc
+            msg = f"OpenAI embedding network error: {sanitized_exc}"
+            raise EmbeddingProviderError(msg) from exc
 
 
 class DeterministicTestEmbeddingService(BaseEmbeddingService):
@@ -224,14 +229,17 @@ class DeterministicTestEmbeddingService(BaseEmbeddingService):
 
     @property
     def model_identifier(self) -> str:
+        """Return the stable identifier for this embedding model."""
         return self._model_identifier
 
     @property
     def dimension(self) -> int:
+        """Return the number of dimensions in generated vectors."""
         return self._dimension
 
     @property
     def is_semantic(self) -> bool:
+        """Return whether this provider produces learned semantic vectors."""
         return True
 
     def generate_embedding(self, text: str) -> list[float]:

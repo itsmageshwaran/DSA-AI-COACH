@@ -7,7 +7,7 @@ import asyncio
 import json
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Literal
 
@@ -135,9 +135,7 @@ async def _eval_structured_case(case: dict[str, Any], provider_name: str) -> dic
         'SocraticCoachingOutput with keys "observation", "key_question", "hint".'
     )
     user_prompt = (
-        f"Concept: {case.get('concept', 'DSA')}\n"
-        f"Difficulty: {case.get('difficulty', 'easy')}\n"
-        f"Code:\n{case['code']}"
+        f"Concept: {case.get('concept', 'DSA')}\nDifficulty: {case.get('difficulty', 'easy')}\nCode:\n{case['code']}"
     )
     try:
         resp = await ai_gateway.generate(
@@ -342,7 +340,7 @@ async def run_eval_suite(
 
     return {
         "status": "completed",
-        "executed_at": datetime.now(timezone.utc).isoformat(),
+        "executed_at": datetime.now(UTC).isoformat(),
         "dataset_id": dataset["dataset_id"],
         "dataset_version": dataset["dataset_version"],
         "provider_mode": mode,

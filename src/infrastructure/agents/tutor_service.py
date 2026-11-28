@@ -6,7 +6,7 @@ import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 from loguru import logger
@@ -58,8 +58,8 @@ class TutorService:
                     raise PermissionError(perm_err)
 
                 if not existing_session.expires_at.tzinfo:
-                    existing_session.expires_at = existing_session.expires_at.replace(tzinfo=timezone.utc)
-                if existing_session.expires_at > datetime.now(timezone.utc):
+                    existing_session.expires_at = existing_session.expires_at.replace(tzinfo=UTC)
+                if existing_session.expires_at > datetime.now(UTC):
                     return existing_session
                 exp_err = f"Session {session_id} is expired."
                 raise PermissionError(exp_err)
@@ -69,7 +69,7 @@ class TutorService:
             user_id=user_id,
             exercise_id=exercise_id,
             messages_json="[]",
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            expires_at=datetime.now(UTC) + timedelta(hours=24),
         )
         db_session.add(new_session)
         await db_session.commit()
@@ -100,7 +100,7 @@ class TutorService:
                         messages = messages[-20:]
 
                     tutor_session.messages_json = json.dumps(messages)
-                    tutor_session.updated_at = datetime.now(timezone.utc)
+                    tutor_session.updated_at = datetime.now(UTC)
                     await db.commit()
                     break
                 except Exception as e:
@@ -219,12 +219,14 @@ class TutorService:
                 coaching = parse_and_validate_structured_output(raw_output, SocraticCoachingOutput)
 
                 # Persist assistant turn
-                turn_record = json.dumps({
-                    "observation": coaching.observation,
-                    "key_question": coaching.key_question,
-                    "hint": coaching.hint,
-                    "sources": [d.document.id for d in retrieved_docs],
-                })
+                turn_record = json.dumps(
+                    {
+                        "observation": coaching.observation,
+                        "key_question": coaching.key_question,
+                        "hint": coaching.hint,
+                        "sources": [d.document.id for d in retrieved_docs],
+                    }
+                )
                 await self._append_message(session_id, "assistant", turn_record)
                 return coaching, retrieved_docs
 

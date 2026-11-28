@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import math
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.repositories.learning_intelligence_repository import LearningIntelligenceRepository
@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 class SuperMemo2Engine:
     """Deterministic implementation of the SuperMemo-2 algorithm.
+
     Used to calculate intervals for spaced repetition.
     """
 
@@ -15,7 +16,7 @@ class SuperMemo2Engine:
     def calculate_next_review(
         grade: int, easiness_factor: float = 2.5, interval: int = 0, repetitions: int = 0
     ) -> tuple[int, int, float]:
-        """Calculates the next interval, repetition count, and easiness factor.
+        """Calculate the next interval, repetition count, and easiness factor.
 
         Args:
             grade: Score from 0 (complete blackout) to 5 (perfect response)
@@ -28,7 +29,8 @@ class SuperMemo2Engine:
 
         """
         if grade < 0 or grade > 5:
-            raise ValueError("Grade must be between 0 and 5.")
+            msg = "Grade must be between 0 and 5."
+            raise ValueError(msg)
 
         if grade >= 3:
             # Correct response
@@ -64,7 +66,7 @@ class MasteryCalculator:
         last_review_date: datetime,
         current_date: datetime,
     ) -> float:
-        """Calculates a mastery percentage [0.0 - 100.0] based on review history and time decay."""
+        """Calculate mastery percentage [0.0 - 100.0] based on review history and time decay."""
         if total_reviews == 0:
             return 0.0
 
@@ -91,6 +93,8 @@ class MasteryCalculator:
 
 
 class LearningIntelligenceService:
+    """Record concept reviews and learner mastery state."""
+
     @staticmethod
     async def record_concept_review(uow: UnitOfWork, user_id: str, concept_id: str, grade: int) -> ConceptReviewState:
         """Record a concept review and calculate the next review date using SM-2 algorithm.
@@ -103,6 +107,7 @@ class LearningIntelligenceService:
 
         Returns:
             The updated ConceptReviewState.
+
         """
         if grade < 0 or grade > 5:
             msg = "Grade must be between 0 and 5"
@@ -110,7 +115,7 @@ class LearningIntelligenceService:
 
         repo = LearningIntelligenceRepository(uow.session)
         state = await repo.get_concept_review_state(user_id, concept_id)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         if not state:
             state = ConceptReviewState(
@@ -151,9 +156,10 @@ class LearningIntelligenceService:
 
         Returns:
             A list of due ConceptReviewState objects.
+
         """
         stmt = select(ConceptReviewState).where(
-            ConceptReviewState.user_id == user_id, ConceptReviewState.next_review_date <= datetime.now(timezone.utc)
+            ConceptReviewState.user_id == user_id, ConceptReviewState.next_review_date <= datetime.now(UTC)
         )
         result = await uow.session.execute(stmt)
         return list(result.scalars().all())
@@ -169,6 +175,7 @@ class LearningIntelligenceService:
 
         Returns:
             The updated SkillMastery.
+
         """
         repo = LearningIntelligenceRepository(uow.session)
 
@@ -211,21 +218,21 @@ class LearningIntelligenceService:
             avg_easiness = sum(state.ease_factor for state in states) / len(states)
             # Find the most recent review among these concepts
             last_review_dates = [state.last_reviewed_at for state in states if state.last_reviewed_at]
-            last_review_date = max(last_review_dates) if last_review_dates else datetime.now(timezone.utc)
+            last_review_date = max(last_review_dates) if last_review_dates else datetime.now(UTC)
         else:
             avg_easiness = 2.5
-            last_review_date = datetime.now(timezone.utc)
+            last_review_date = datetime.now(UTC)
 
         mastery_percentage = MasteryCalculator.calculate_mastery(
             successful_reviews=successful_reviews,
             total_reviews=total_reviews,
             average_easiness=avg_easiness,
             last_review_date=last_review_date,
-            current_date=datetime.now(timezone.utc),
+            current_date=datetime.now(UTC),
         )
 
         mastery = await repo.get_skill_mastery(user_id, skill_id)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if not mastery:
             mastery = SkillMastery(
                 user_id=user_id, skill_id=skill_id, mastery_level=mastery_percentage, last_activity_at=now
@@ -250,13 +257,12 @@ class LearningIntelligenceService:
 
         Returns:
             A list of recommended concept IDs.
+
         """
         # Return due concept IDs, ordered by interval (most overdue/shortest interval first)
         stmt = (
             select(ConceptReviewState.concept_id)
-            .where(
-                ConceptReviewState.user_id == user_id, ConceptReviewState.next_review_date <= datetime.now(timezone.utc)
-            )
+            .where(ConceptReviewState.user_id == user_id, ConceptReviewState.next_review_date <= datetime.now(UTC))
             .order_by(ConceptReviewState.interval_days.asc())
             .limit(limit)
         )

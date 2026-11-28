@@ -62,36 +62,42 @@ class AgentOrchestrator:
 
         if name_lower not in allowed_names:
             err = f"Authorization error: tool '{tool_call.name}' is not permitted for this session."
-            state.tool_trace.append({
-                "tool": tool_call.name,
-                "success": False,
-                "authorized": False,
-                "error": err,
-                "latency_ms": 0.0,
-            })
+            state.tool_trace.append(
+                {
+                    "tool": tool_call.name,
+                    "success": False,
+                    "authorized": False,
+                    "error": err,
+                    "latency_ms": 0.0,
+                }
+            )
             return {"success": False, "error": err}
 
         tool = self.tools.get_tool(name_lower)
         if not tool:
             err = f"Unknown tool '{tool_call.name}'."
-            state.tool_trace.append({
-                "tool": tool_call.name,
-                "success": False,
-                "authorized": True,
-                "error": err,
-                "latency_ms": 0.0,
-            })
+            state.tool_trace.append(
+                {
+                    "tool": tool_call.name,
+                    "success": False,
+                    "authorized": True,
+                    "error": err,
+                    "latency_ms": 0.0,
+                }
+            )
             return {"success": False, "error": err}
 
         arg_error = self._validate_tool_arguments(tool.parameters_schema, tool_call.arguments)
         if arg_error:
-            state.tool_trace.append({
-                "tool": tool_call.name,
-                "success": False,
-                "authorized": True,
-                "error": arg_error,
-                "latency_ms": 0.0,
-            })
+            state.tool_trace.append(
+                {
+                    "tool": tool_call.name,
+                    "success": False,
+                    "authorized": True,
+                    "error": arg_error,
+                    "latency_ms": 0.0,
+                }
+            )
             return {"success": False, "error": arg_error}
 
         # Execute registered tool safely
@@ -105,14 +111,16 @@ class AgentOrchestrator:
         elif name_lower == "retrieve_knowledge" and res.success and isinstance(res.data, dict):
             state.rag_context = res.data.get("results", [])
 
-        state.tool_trace.append({
-            "tool": tool_call.name,
-            "arguments_keys": sorted(tool_call.arguments.keys()),
-            "success": res.success,
-            "authorized": True,
-            "error": res.error,
-            "latency_ms": latency_ms,
-        })
+        state.tool_trace.append(
+            {
+                "tool": tool_call.name,
+                "arguments_keys": sorted(tool_call.arguments.keys()),
+                "success": res.success,
+                "authorized": True,
+                "error": res.error,
+                "latency_ms": latency_ms,
+            }
+        )
         return res.model_dump()
 
     async def _run_deterministic_fallback(
@@ -220,9 +228,7 @@ class AgentOrchestrator:
     async def _finalize_incomplete(self, state: AgentState, messages: list[LLMMessage]) -> None:
         if not state.termination_reason:
             state.termination_reason = "max_iterations_reached"
-        summary_prompt = (
-            "Summarize your coaching guidance now based only on the tool observations gathered so far."
-        )
+        summary_prompt = "Summarize your coaching guidance now based only on the tool observations gathered so far."
         final_res = await self.gateway.generate(
             messages=[*messages, LLMMessage(role="user", content=summary_prompt)],
             task_type=TaskType.SOCRATIC_TUTOR,
@@ -260,9 +266,7 @@ class AgentOrchestrator:
             "Never fabricate execution outputs; cite actual tool observations concisely."
         )
         user_prompt = (
-            f"Goal: {state.task_prompt}\n"
-            f"Code:\n{state.code or '# No code provided'}\n"
-            f"Language: {state.language}\n"
+            f"Goal: {state.task_prompt}\nCode:\n{state.code or '# No code provided'}\nLanguage: {state.language}\n"
         )
         messages: list[LLMMessage] = [
             LLMMessage(role="system", content=system_prompt),

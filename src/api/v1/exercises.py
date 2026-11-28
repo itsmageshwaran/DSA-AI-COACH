@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -73,7 +73,9 @@ def _build_exercise_response(
     )
 
 
-@router.get("/summary/by-concept", response_model=list[ConceptSummaryItem], summary="Group exercises summary by Concept")
+@router.get(
+    "/summary/by-concept", response_model=list[ConceptSummaryItem], summary="Group exercises summary by Concept"
+)
 async def get_exercises_summary_by_concept(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -198,17 +200,13 @@ async def get_exercise(
             detail="Exercise not found",
         )
 
-    concept_name = (
-        exercise.lesson.concept.name
-        if exercise.lesson and exercise.lesson.concept
-        else None
-    )
+    concept_name = exercise.lesson.concept.name if exercise.lesson and exercise.lesson.concept else None
 
     prog_result = await db.execute(
         select(Progress).where(
             Progress.user_id == current_user.id,
             Progress.lesson_id == exercise.lesson_id,
-            Progress.completed == True,
+            Progress.completed,
         )
     )
     progress_record = prog_result.scalars().first()

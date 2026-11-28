@@ -75,12 +75,14 @@ class TutorConnectionManager:
                 ast_analysis=msg.ast_analysis,
                 context=context,
             )
-            await websocket.send_json({
-                "event": "structured_coaching",
-                "action": action,
-                "data": coaching.model_dump(),
-                "sources": [d.document.id for d in retrieved_docs],
-            })
+            await websocket.send_json(
+                {
+                    "event": "structured_coaching",
+                    "action": action,
+                    "data": coaching.model_dump(),
+                    "sources": [d.document.id for d in retrieved_docs],
+                }
+            )
         else:
             async for chunk in tutor_service.socratic_guide_stream(
                 session_id=session_id,
@@ -125,20 +127,22 @@ class TutorConnectionManager:
         final_state = await agent_orchestrator.run(agent_state, is_authenticated=True)
         await tutor_service.append_message(sess_id, "user", f"Tool-backed review requested: {code[:100]}...")
         await tutor_service.append_message(sess_id, "assistant", final_state.final_output)
-        await websocket.send_json({
-            "event": "agent_coaching",
-            "action": action,
-            "session_id": sess_id,
-            "data": {
-                "final_output": final_state.final_output,
-                "tool_trace": final_state.tool_trace,
-                "ast_analysis": final_state.ast_analysis,
-                "execution_result": final_state.execution_result,
-                "rag_sources": [r.get("id") for r in final_state.rag_context if isinstance(r, dict)],
-                "provider_supports_tools": final_state.provider_supports_tools,
-                "termination_reason": final_state.termination_reason,
-            },
-        })
+        await websocket.send_json(
+            {
+                "event": "agent_coaching",
+                "action": action,
+                "session_id": sess_id,
+                "data": {
+                    "final_output": final_state.final_output,
+                    "tool_trace": final_state.tool_trace,
+                    "ast_analysis": final_state.ast_analysis,
+                    "execution_result": final_state.execution_result,
+                    "rag_sources": [r.get("id") for r in final_state.rag_context if isinstance(r, dict)],
+                    "provider_supports_tools": final_state.provider_supports_tools,
+                    "termination_reason": final_state.termination_reason,
+                },
+            }
+        )
         await websocket.send_json({"event": "stream_end", "action": action})
 
     async def _dispatch_action(
@@ -199,34 +203,40 @@ class TutorConnectionManager:
         guard_res = input_guardrail.validate(code, is_code=True)
         if not guard_res.is_safe:
             logger.warning(f"Guardrail flagged input from user {user_id}: {guard_res.flagged_reasons}")
-            await websocket.send_json({
-                "event": "guardrail_warning",
-                "message": "Input was flagged by safety guardrails and sanitized.",
-                "reasons": guard_res.flagged_reasons,
-            })
+            await websocket.send_json(
+                {
+                    "event": "guardrail_warning",
+                    "message": "Input was flagged by safety guardrails and sanitized.",
+                    "reasons": guard_res.flagged_reasons,
+                }
+            )
             code = guard_res.sanitized_prompt
 
         try:
             await self._dispatch_action(websocket, msg, user_id, code, context)
         except StructuredOutputValidationError as e:
             logger.warning(f"Structured output error for action '{action}': {e}")
-            await websocket.send_json({
-                "event": "structured_coaching_error",
-                "action": action,
-                "error": "The AI coach was unable to format structured feedback.",
-                "code": "STRUCTURED_COACHING_UNAVAILABLE",
-                "fallback_guidance": (
-                    "Trace your base cases and loop termination manually while the coaching service recovers."
-                ),
-            })
+            await websocket.send_json(
+                {
+                    "event": "structured_coaching_error",
+                    "action": action,
+                    "error": "The AI coach was unable to format structured feedback.",
+                    "code": "STRUCTURED_COACHING_UNAVAILABLE",
+                    "fallback_guidance": (
+                        "Trace your base cases and loop termination manually while the coaching service recovers."
+                    ),
+                }
+            )
             await websocket.send_json({"event": "stream_end", "action": action})
         except Exception as e:
             logger.error(f"Error executing tutor action '{action}': {e}")
             # Sanitize client error: never expose raw provider exceptions, credentials, or tracebacks
-            await websocket.send_json({
-                "error": "An error occurred while generating tutoring feedback. Please try again.",
-                "code": "TUTOR_SERVICE_ERROR",
-            })
+            await websocket.send_json(
+                {
+                    "error": "An error occurred while generating tutoring feedback. Please try again.",
+                    "code": "TUTOR_SERVICE_ERROR",
+                }
+            )
             await websocket.send_json({"event": "stream_end", "action": action})
 
 
@@ -284,11 +294,13 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                         window=60,
                     )
                     if not rl_res.allowed:
-                        await websocket.send_json({
-                            "error": "Rate limit exceeded for coaching actions. Please wait before retrying.",
-                            "code": "RATE_LIMIT_EXCEEDED",
-                            "retry_after": rl_res.retry_after,
-                        })
+                        await websocket.send_json(
+                            {
+                                "error": "Rate limit exceeded for coaching actions. Please wait before retrying.",
+                                "code": "RATE_LIMIT_EXCEEDED",
+                                "retry_after": rl_res.retry_after,
+                            }
+                        )
                         continue
 
                     # Entitlement Quota Check

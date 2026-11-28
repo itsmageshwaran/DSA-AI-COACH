@@ -43,12 +43,15 @@ class PythonRunner(BaseRunner):
         # 2. Shadow Mode Tree-sitter Analysis
         try:
             from src.infrastructure.execution.parser.registry import ParserRegistry
+
             ts_result = ParserRegistry.parse(code, "python")
             # In shadow mode, we just log/observe differences without failing execution
             from loguru import logger
+
             logger.info(f"Shadow parsing status: {ts_result.status.value}")
         except Exception as e:
             from loguru import logger
+
             logger.error(f"Shadow parsing failed: {str(e)}")
 
         if not ast_result.is_valid:
@@ -239,7 +242,7 @@ class PythonRunner(BaseRunner):
                         is_hidden=test_case.is_hidden,
                     )
 
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 process.kill()
                 await process.wait()
                 return TestCaseResult(

@@ -19,12 +19,12 @@ router = APIRouter(prefix="/recommendations", tags=["Recommendations"])
 
 @router.get("/roadmap", status_code=status.HTTP_200_OK, summary="Get personalized career roadmap")
 async def get_roadmap(
-    current_user: User = Depends(get_current_active_user),
-    session: AsyncSession = Depends(get_async_session)
+    current_user: User = Depends(get_current_active_user), session: AsyncSession = Depends(get_async_session)
 ) -> RoadmapPayload:
     """Retrieve personalized roadmap based on user's career goal."""
     async with UnitOfWork(session) as uow:
         return await RoadmapService.generate_roadmap(uow, current_user.id)
+
 
 @router.get(
     "/next-problem",
@@ -33,8 +33,7 @@ async def get_roadmap(
     summary="Get the next best problem",
 )
 async def get_next_problem(
-    current_user: User = Depends(get_current_active_user),
-    session: AsyncSession = Depends(get_async_session)
+    current_user: User = Depends(get_current_active_user), session: AsyncSession = Depends(get_async_session)
 ) -> NextProblemRecommendation:
     """Determine the next best problem based on roadmap and difficulty progression."""
     # We will implement the recommendation engine here (Phase 7)

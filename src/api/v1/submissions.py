@@ -13,9 +13,13 @@ from src.modules.learning.schemas import AchievementResponse, SubmissionCreate, 
 from src.modules.learning.service import submit_exercise, submit_external_completion
 from pydantic import BaseModel
 
+
 class ExternalCompletionCreate(BaseModel):
+    """Request payload for recording completion from an external platform."""
+
     exercise_id: str
     source_platform: str
+
 
 router = APIRouter()
 
@@ -41,10 +45,10 @@ async def create_external_completion(
         exercise_id=payload.exercise_id,
         source_platform=payload.source_platform.lower(),
     )
-    
+
     submission = result["submission"]
     new_achievements = result.get("new_achievements", [])
-    
+
     return SubmissionResponse(
         id=submission.id,
         user_id=submission.user_id,
@@ -75,10 +79,10 @@ async def create_submission(
         exercise_id=payload.exercise_id,
         code=payload.code,
     )
-    
+
     submission = result["submission"]
     new_achievements = result["new_achievements"]
-    
+
     return SubmissionResponse(
         id=submission.id,
         user_id=submission.user_id,

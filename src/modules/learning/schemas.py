@@ -245,6 +245,8 @@ class SubmissionCreate(BaseModel):
 
 
 class AchievementResponse(BaseModel):
+    """Achievement details included in API responses."""
+
     id: str | None = None
     type: str | None = None
     title: str | None = None
@@ -254,6 +256,7 @@ class AchievementResponse(BaseModel):
     name: str | None = None
     icon_name: str | None = None
     earned_at: str | None = None
+
 
 class SubmissionResponse(BaseModel):
     """Schema for returning a submission."""
@@ -269,7 +272,10 @@ class SubmissionResponse(BaseModel):
     created_at: datetime
     new_achievements: list[AchievementResponse] | None = None
 
+
 class RecommendationResponse(BaseModel):
+    """Recommended exercise and the reason for selecting it."""
+
     exercise_id: str | None = None
     title: str
     difficulty: str

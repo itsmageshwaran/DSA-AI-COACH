@@ -133,13 +133,15 @@ class MockLLMProvider(BaseLLMProvider):
             or "socraticcoachingoutput" in system_prompt.lower()
             or "socratic dsa coach" in system_prompt.lower()
         ):
-            reply = json.dumps({
-                "observation": "Your current code uses a brute-force approach iterating over all possible pairs.",
-                "key_question": "Could you trade space for time by storing seen values to check complements in O(1)?",
-                "hint": (
-                    "Consider using a Hash Map to store elements and their indices as you iterate through the array."
-                ),
-            })
+            reply = json.dumps(
+                {
+                    "observation": "Your current code uses a brute-force approach iterating over all possible pairs.",
+                    "key_question": "Could you trade space for time by storing seen values to check complements in O(1)?",  # noqa: E501
+                    "hint": (
+                        "Consider using a Hash Map to store elements and their indices as you iterate through the array."  # noqa: E501
+                    ),
+                }
+            )
         elif "socratic" in user_prompt.lower() or "socratic" in system_prompt.lower() or "hint" in user_prompt.lower():
             reply = (
                 "What is the time complexity of your inner loop? "

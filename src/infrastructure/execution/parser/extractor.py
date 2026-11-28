@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Any
 from src.infrastructure.execution.parser.schemas import (
     EvidenceType,
-    NormalizedCodeRepresentation,
-    ParseStatus,
     StructuralObservation,
 )
 
@@ -15,11 +13,14 @@ class StructuralExtractor:
     """Extracts structural observations and algorithmic patterns from syntax tree nodes."""
 
     @staticmethod
-    def extract_python(root_node: Any, language: str = "python") -> tuple[int, int, bool, bool, bool, list[StructuralObservation]]:
+    def extract_python(  # noqa: C901
+        root_node: Any, language: str = "python"
+    ) -> tuple[int, int, bool, bool, bool, list[StructuralObservation]]:
         """Traverse a Python syntax tree to extract node counts, loops, recursion, and observations.
-        
+
         Returns:
             (ast_nodes_count, error_nodes_count, has_loops, has_nested_loops, has_recursion, observations)
+
         """
         ast_nodes_count = 0
         error_nodes_count = 0
@@ -31,7 +32,7 @@ class StructuralExtractor:
         # Track active functions for recursion detection
         current_functions: list[str] = []
 
-        def traverse(node: Any, current_loop_depth: int) -> None:
+        def traverse(node: Any, current_loop_depth: int) -> None:  # noqa: C901
             nonlocal ast_nodes_count, error_nodes_count, has_loops, has_nested_loops, has_recursion
             ast_nodes_count += 1
 

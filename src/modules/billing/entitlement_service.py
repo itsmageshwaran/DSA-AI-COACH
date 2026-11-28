@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from typing import Any
 
 from src.infrastructure.database.unit_of_work import UnitOfWork
@@ -94,7 +94,7 @@ class EntitlementService:
 
     def _get_quota_key(self, subject_id: str, resource: str) -> str:
         """Generate a daily deterministic quota key."""
-        today = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d")
+        today = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
         return f"quota:{subject_id}:{resource}:daily:{today}"
 
     async def consume_quota(

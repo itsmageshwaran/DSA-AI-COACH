@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from fastapi import HTTPException, status
 
 from src.core.config.settings import settings
@@ -23,7 +23,7 @@ async def register_user(uow: UnitOfWork, payload: RegisterRequest) -> User:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
-        )
+        ) from e
 
     user_repo = UserRepository(uow.session)
     existing_user = await user_repo.get_by_email(payload.email)
@@ -71,7 +71,7 @@ async def create_tokens_for_user(uow: UnitOfWork, user: User) -> TokenResponse:
     access_token = create_access_token(subject=user.id, claims=claims)
     refresh_token_str = create_refresh_token(subject=user.id)
 
-    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+    expires_at = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
     token_record = RefreshToken(
         token=refresh_token_str,
         user_id=user.id,

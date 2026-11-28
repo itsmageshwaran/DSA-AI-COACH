@@ -29,13 +29,21 @@ class ModelPricingCatalog:
         # OpenAI models
         "gpt-4o": ModelPriceRate("gpt-4o", input_cost_per_1m=2.50, output_cost_per_1m=10.00),
         "gpt-4o-mini": ModelPriceRate("gpt-4o-mini", input_cost_per_1m=0.15, output_cost_per_1m=0.60),
-        "text-embedding-3-small": ModelPriceRate("text-embedding-3-small", input_cost_per_1m=0.02, output_cost_per_1m=0.00),
+        "text-embedding-3-small": ModelPriceRate(
+            "text-embedding-3-small", input_cost_per_1m=0.02, output_cost_per_1m=0.00
+        ),
         # Nvidia NIM / Hosted models
-        "nvidia/nemotron-3-super-120b-a12b": ModelPriceRate("nvidia/nemotron-3-super-120b-a12b", input_cost_per_1m=0.80, output_cost_per_1m=2.40),
-        "meta/llama-3.3-70b-instruct": ModelPriceRate("meta/llama-3.3-70b-instruct", input_cost_per_1m=0.60, output_cost_per_1m=1.80),
+        "nvidia/nemotron-3-super-120b-a12b": ModelPriceRate(
+            "nvidia/nemotron-3-super-120b-a12b", input_cost_per_1m=0.80, output_cost_per_1m=2.40
+        ),
+        "meta/llama-3.3-70b-instruct": ModelPriceRate(
+            "meta/llama-3.3-70b-instruct", input_cost_per_1m=0.60, output_cost_per_1m=1.80
+        ),
         # Deterministic mock models for local testing
         "mock-gpt-4o": ModelPriceRate("mock-gpt-4o", input_cost_per_1m=2.50, output_cost_per_1m=10.00),
-        "mock-claude-3-5-sonnet": ModelPriceRate("mock-claude-3-5-sonnet", input_cost_per_1m=3.00, output_cost_per_1m=15.00),
+        "mock-claude-3-5-sonnet": ModelPriceRate(
+            "mock-claude-3-5-sonnet", input_cost_per_1m=3.00, output_cost_per_1m=15.00
+        ),
     }
 
     @classmethod

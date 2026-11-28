@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 from jose import JWTError, jwt
 
@@ -20,7 +20,7 @@ def create_access_token(
     claims: dict[str, Any] | None = None,
 ) -> str:
     """Generate a JWT access token for a subject (user ID)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if expires_delta:
         expire = now + expires_delta
     else:
@@ -44,7 +44,7 @@ def create_refresh_token(
     expires_delta: timedelta | None = None,
 ) -> str:
     """Generate a JWT refresh token for a subject (user ID)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if expires_delta:
         expire = now + expires_delta
     else:

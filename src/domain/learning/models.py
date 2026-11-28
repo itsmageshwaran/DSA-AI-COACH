@@ -134,7 +134,7 @@ class Exercise(BaseModel):
     entrypoint: Mapped[str] = mapped_column(String(100), default="solution")
 
     # Project B enrichments: Socratic hints, company tags, concept label, difficulty tier
-    hints_json: Mapped[str | None] = mapped_column(Text, nullable=True)     # JSON array of 5 progressive hints
+    hints_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON array of 5 progressive hints
     company_tags: Mapped[str | None] = mapped_column(String(255), nullable=True)  # e.g. "Google · Amazon · Meta"
     required_concept: Mapped[str | None] = mapped_column(String(255), nullable=True)  # e.g. "Hash Map + complement"
     # "Basic" | "Intermediate" | "Advanced"
@@ -175,9 +175,7 @@ class UserAchievement(BaseModel):
     """User earned achievements."""
 
     __tablename__ = "user_achievements"
-    __table_args__ = (
-        UniqueConstraint("user_id", "achievement_id", name="uq_user_achievement"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "achievement_id", name="uq_user_achievement"),)
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     achievement_id: Mapped[str] = mapped_column(String(36), ForeignKey("achievements.id"), nullable=False)
@@ -213,9 +211,7 @@ class Progress(BaseModel):
     """User progress tracking per lesson."""
 
     __tablename__ = "progress"
-    __table_args__ = (
-        UniqueConstraint("user_id", "lesson_id", name="uq_user_lesson_progress"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "lesson_id", name="uq_user_lesson_progress"),)
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id"), nullable=False)
@@ -252,9 +248,6 @@ class Submission(BaseModel):
     else:
         user = relationship("User")
         exercise = relationship("Exercise", back_populates="submissions")
-
-
-
 
 
 class TutorSession(BaseModel):

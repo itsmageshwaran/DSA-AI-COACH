@@ -3,6 +3,8 @@ from datetime import datetime
 
 
 class ConceptReviewStateResponse(BaseModel):
+    """Current spaced repetition state for a reviewed concept."""
+
     id: str
     user_id: str
     concept_id: str
@@ -16,10 +18,14 @@ class ConceptReviewStateResponse(BaseModel):
 
 
 class ReviewRequest(BaseModel):
+    """Grade a concept review using the SM-2 scale."""
+
     grade: int = Field(..., ge=0, le=5, description="Grade from 0 to 5 based on SM-2")
 
 
 class ReviewResponse(BaseModel):
+    """Next review date and updated easiness after a review."""
+
     status: str
     concept_id: str
     next_review_date: datetime
@@ -27,6 +33,8 @@ class ReviewResponse(BaseModel):
 
 
 class SkillMasteryResponse(BaseModel):
+    """Current mastery state for one learning skill."""
+
     id: str
     skill_id: str
     mastery_level: float
@@ -36,4 +44,6 @@ class SkillMasteryResponse(BaseModel):
 
 
 class RecommendationResponse(BaseModel):
+    """Concepts currently due for review."""
+
     due_concept_ids: list[str]

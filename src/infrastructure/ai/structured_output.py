@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class SocraticCoachingOutput(BaseModel):
     """Validated structured output for Socratic DSA coaching.
-    
+
     Guarantees strict non-empty strings with reasonable length limits,
     rejecting nulls, unexpected types, whitespace-only content, and extra fields.
     """
@@ -41,10 +41,12 @@ class SocraticCoachingOutput(BaseModel):
     def validate_non_whitespace(cls, value: object) -> str:
         """Reject non-strings, nulls, or whitespace-only values."""
         if not isinstance(value, str):
-            raise ValueError("Field must be a valid string.")
+            msg = "Field must be a valid string."
+            raise TypeError(msg)
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("Field cannot be empty or whitespace-only.")
+            msg = "Field cannot be empty or whitespace-only."
+            raise ValueError(msg)
         return cleaned
 
 

@@ -108,10 +108,7 @@ class AIGateway:
 
         # Also check for any exception that has a status_code attribute
         raw_status = getattr(e, "status_code", None)
-        if isinstance(raw_status, int) and raw_status in [429, 502, 503, 504]:
-            return True
-
-        return False
+        return bool(isinstance(raw_status, int) and raw_status in [429, 502, 503, 504])
 
     def _get_retry_after(self, e: Exception) -> float:
         if isinstance(e, openai.RateLimitError) and e.response is not None:
@@ -146,7 +143,7 @@ class AIGateway:
                 result = await asyncio.wait_for(func(*args, **kwargs), timeout=timeout)
                 breaker.record_success()
                 return result
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 e: Exception = openai.APITimeoutError(request=None)  # type: ignore[arg-type]
             except Exception as e_actual:
                 e = e_actual
@@ -228,6 +225,7 @@ class AIGateway:
                 **extra_kwargs,
             )
             from src.infrastructure.ai.telemetry import record_llm_telemetry
+
             if hasattr(resp, "provider_name"):
                 record_llm_telemetry(resp, user_id=user_id, task_type=task_type.value if task_type else None)
             return resp
@@ -236,9 +234,7 @@ class AIGateway:
 
             # Failover across non-mock providers without masking unconfigured credentials
             fallback_providers = [
-                p
-                for p in self._providers.values()
-                if p.name != resolved_provider.name and p.name != "mock"
+                p for p in self._providers.values() if p.name != resolved_provider.name and p.name != "mock"
             ]
             for fallback in fallback_providers:
                 logger.info(f"Failing over to {fallback.name}")
@@ -257,6 +253,7 @@ class AIGateway:
                         logger.warning(f"Skipping unconfigured failover provider {fallback.name}")
                         continue
                     from src.infrastructure.ai.telemetry import record_llm_telemetry
+
                     if hasattr(fallback_resp, "provider_name"):
                         record_llm_telemetry(
                             fallback_resp, user_id=user_id, task_type=task_type.value if task_type else None
@@ -282,6 +279,7 @@ class AIGateway:
         prompt_toks = sum(max(1, len(m.content.split())) for m in messages)
         comp_toks = max(1, len(full_stream_text.split()))
         from src.infrastructure.ai.telemetry import usage_tracker
+
         usage_tracker.record_usage(
             provider=resolved_provider.name,
             model=resolved_model,
@@ -344,7 +342,7 @@ class AIGateway:
                 except StopAsyncIteration:
                     breaker.record_success()
                     return
-                except asyncio.TimeoutError as timeout_err:
+                except TimeoutError as timeout_err:
                     raise openai.APITimeoutError(request=None) from timeout_err  # type: ignore[arg-type]
 
                 async for chunk in gen:

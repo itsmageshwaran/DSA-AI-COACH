@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Annotated
 
@@ -77,7 +77,7 @@ async def _render_catalog_page(
             "exercises": exercises,
             "search_query": q or "",
             "selected_difficulty": (difficulty or "").lower(),
-            "rendered_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "rendered_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
         },
     )
     response.headers["X-Render-Mode"] = "server-side-jinja2"

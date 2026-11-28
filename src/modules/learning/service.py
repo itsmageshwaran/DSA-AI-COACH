@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import TypedDict
 
 from fastapi import HTTPException, status
@@ -62,13 +62,13 @@ async def complete_lesson(uow: UnitOfWork, user_id: str, lesson_id: str, score: 
 
 
 async def update_progress(
-    uow: UnitOfWork, 
-    user_id: str, 
-    lesson_id: str, 
-    completed: bool, 
+    uow: UnitOfWork,
+    user_id: str,
+    lesson_id: str,
+    completed: bool,
     score: float | None = None,
     verification_type: str = "INTERNAL_EXECUTION",
-    source_platform: str | None = None
+    source_platform: str | None = None,
 ) -> Progress:
     """Create or update user progress for a lesson."""
     lesson_repo = LessonRepository(uow.session)
@@ -78,24 +78,24 @@ async def update_progress(
 
     progress_repo = ProgressRepository(uow.session)
     record = await progress_repo.get_by_user_and_lesson(user_id, lesson_id)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
-    VERIFICATION_PRIORITY = {
+    verification_priority = {
         "USER_CONFIRMED_COMPLETION": 1,
         "AUTHORIZED_EXTERNAL_VERIFICATION": 2,
-        "INTERNAL_EXECUTION": 3
+        "INTERNAL_EXECUTION": 3,
     }
 
     from sqlalchemy.exc import IntegrityError
 
     if record:
         record.completed = completed
-        
+
         if completed and not record.completed_at:
             record.completed_at = now
-            
-        existing_priority = VERIFICATION_PRIORITY.get(record.verification_type, 0) if record.verification_type else 0
-        new_priority = VERIFICATION_PRIORITY.get(verification_type, 0)
+
+        existing_priority = verification_priority.get(record.verification_type, 0) if record.verification_type else 0
+        new_priority = verification_priority.get(verification_type, 0)
 
         if new_priority > existing_priority:
             record.verification_type = verification_type
@@ -120,9 +120,9 @@ async def update_progress(
         score=score,
         completed_at=now if completed else None,
         verification_type=verification_type,
-        source_platform=source_platform
+        source_platform=source_platform,
     )
-    
+
     try:
         created = await progress_repo.create(new_record)
         await uow.commit()
@@ -131,31 +131,30 @@ async def update_progress(
         # A concurrent request created the record first.
         # Rollback the failed transaction and recursively retry to update the existing record.
         await uow.rollback()
-        return await update_progress(
-            uow, user_id, lesson_id, completed, score, verification_type, source_platform
-        )
+        return await update_progress(uow, user_id, lesson_id, completed, score, verification_type, source_platform)
 
 
 async def _evaluate_submission(code: str, requested_verification_type: str) -> tuple[str, str, str | None]:
-    """
-    Mockable evaluation boundary.
+    """Mockable evaluation boundary.
+
     In production, this should invoke the secure Python sandbox.
-    Returns: (status, feedback, actual_verification_type)
+    Returns: (status, feedback, actual_verification_type).
     """
     if not code.strip():
         return "failed", "Code submission cannot be empty.", None
-    
+
     # FAIL CLOSED: No genuine sandbox implementation currently exists.
     # Return a clear evaluation-unavailable response and strip verification.
     return "failed", "Execution evaluation unavailable. Submission recorded but not verified.", None
 
+
 async def submit_exercise(
-    uow: UnitOfWork, 
-    user_id: str, 
-    exercise_id: str, 
-    code: str, 
+    uow: UnitOfWork,
+    user_id: str,
+    exercise_id: str,
+    code: str,
     verification_type: str = "INTERNAL_EXECUTION",
-    source_platform: str | None = None
+    source_platform: str | None = None,
 ) -> ExerciseSubmissionOutcome:
     """Submit code for an exercise and evaluate simple correctness criteria."""
     exercise_repo = ExerciseRepository(uow.session)
@@ -172,7 +171,7 @@ async def submit_exercise(
     else:
         # Pass the code to the evaluation boundary for INTERNAL_EXECUTION
         sub_status, feedback, actual_verification_type = await _evaluate_submission(code, verification_type)
-    
+
     # If the internal submission did not genuinely pass, do not assign the requested verification type
     if sub_status != "passed":
         verification_type = "UNVERIFIED"
@@ -184,44 +183,39 @@ async def submit_exercise(
         status=sub_status,
         feedback=feedback,
         verification_type=verification_type,
-        source_platform=source_platform
+        source_platform=source_platform,
     )
     submission_repo = SubmissionRepository(uow.session)
     created = await submission_repo.create(submission)
-    
+
     new_achievements: list[UnlockedAchievement] = []
     if sub_status == "passed":
         # Automatically mark associated lesson completed
         # Score is 100 for INTERNAL_EXECUTION, 20 for USER_CONFIRMED_COMPLETION
         score = 100.0 if verification_type in ["INTERNAL_EXECUTION", "AUTHORIZED_EXTERNAL_VERIFICATION"] else 20.0
-        
+
         await update_progress(
-            uow, 
-            user_id=user_id, 
-            lesson_id=exercise.lesson_id, 
-            completed=True, 
+            uow,
+            user_id=user_id,
+            lesson_id=exercise.lesson_id,
+            completed=True,
             score=score,
             verification_type=verification_type,
-            source_platform=source_platform
+            source_platform=source_platform,
         )
-        
+
         # Evaluate achievements ONLY for highly verified executions
         if verification_type in ["INTERNAL_EXECUTION", "AUTHORIZED_EXTERNAL_VERIFICATION"]:
             from src.modules.learning.achievement_service import AchievementService
+
             new_achievements = await AchievementService.evaluate_achievements(uow, user_id)
 
     await uow.commit()
-    return {
-        "submission": created,
-        "new_achievements": new_achievements
-    }
+    return {"submission": created, "new_achievements": new_achievements}
 
 
 async def submit_external_completion(
-    uow: UnitOfWork, 
-    user_id: str, 
-    exercise_id: str, 
-    source_platform: str
+    uow: UnitOfWork, user_id: str, exercise_id: str, source_platform: str
 ) -> ExerciseSubmissionOutcome:
     """Record an external user-confirmed completion without running sandboxed tests."""
     exercise_repo = ExerciseRepository(uow.session)
@@ -233,26 +227,23 @@ async def submit_external_completion(
     # We can check existing submissions
     result = await uow.session.execute(
         select(Submission).where(
-            Submission.user_id == user_id, 
+            Submission.user_id == user_id,
             Submission.exercise_id == exercise_id,
             Submission.verification_type == "USER_CONFIRMED_COMPLETION",
-            Submission.source_platform == source_platform
+            Submission.source_platform == source_platform,
         )
     )
     existing = result.scalars().first()
     if existing:
-        return {
-            "submission": existing,
-            "new_achievements": []
-        }
-        
+        return {"submission": existing, "new_achievements": []}
+
     return await submit_exercise(
-        uow, 
-        user_id=user_id, 
-        exercise_id=exercise_id, 
-        code=f"// Externally completed on {source_platform}", 
+        uow,
+        user_id=user_id,
+        exercise_id=exercise_id,
+        code=f"// Externally completed on {source_platform}",
         verification_type="USER_CONFIRMED_COMPLETION",
-        source_platform=source_platform
+        source_platform=source_platform,
     )
 
 
@@ -297,11 +288,16 @@ async def get_concept_mastery(uow: UnitOfWork, user_id: str) -> list[ConceptMast
 
     progress_repo = ProgressRepository(uow.session)
     user_progress = await progress_repo.get_user_progress(user_id)
-    
+
     # ONLY highly verified completions count towards true mastery percentage
     verified_lesson_ids = {
-        p.lesson_id for p in user_progress 
-        if p.completed and (p.verification_type in ["INTERNAL_EXECUTION", "AUTHORIZED_EXTERNAL_VERIFICATION"] or p.verification_type is None)
+        p.lesson_id
+        for p in user_progress
+        if p.completed
+        and (
+            p.verification_type in ["INTERNAL_EXECUTION", "AUTHORIZED_EXTERNAL_VERIFICATION"]
+            or p.verification_type is None
+        )
     }
 
     mastery_list: list[ConceptMasteryResponse] = []

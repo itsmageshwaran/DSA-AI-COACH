@@ -50,7 +50,7 @@ async def get_me(
 async def update_profile(
     profile_data: UserProfileUpdate,
     current_user: User = Depends(get_current_active_user),
-    session: AsyncSession = Depends(get_async_session)
+    session: AsyncSession = Depends(get_async_session),
 ) -> UserProfileResponse:
     """Update user career goals and preferences."""
     async with UnitOfWork(session) as uow:
@@ -58,17 +58,17 @@ async def update_profile(
         if not profile:
             profile = UserProfile(user_id=current_user.id)
             uow.session.add(profile)
-        
+
         if profile_data.career_goal is not None:
             profile.career_goal = profile_data.career_goal
         if profile_data.experience_level is not None:
             profile.experience_level = profile_data.experience_level
         if profile_data.preferred_language is not None:
             profile.preferred_language = profile_data.preferred_language
-        
+
         profile.onboarding_completed = True
-        
+
         await uow.commit()
         await uow.session.refresh(profile)
-        
+
         return UserProfileResponse.model_validate(profile, from_attributes=True)

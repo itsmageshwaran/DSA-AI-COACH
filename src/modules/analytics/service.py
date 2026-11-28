@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -68,7 +68,7 @@ class MongoAnalyticsService:
     async def create_session(self, user_id: str, payload: SessionCreateRequest) -> LearningSessionResponse:
         """Create a MongoDB learning-session document owned by user_id."""
         db = _require_db()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         doc = {
             "_id": str(uuid.uuid4()),
             "user_id": user_id,
@@ -105,9 +105,7 @@ class MongoAnalyticsService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to access this session")
         return dict(doc)
 
-    async def get_session_detail(
-        self, session_id: str, user_id: str, is_admin: bool = False
-    ) -> dict[str, Any]:
+    async def get_session_detail(self, session_id: str, user_id: str, is_admin: bool = False) -> dict[str, Any]:
         """Retrieve a session and its referenced events with ownership enforcement."""
         db = _require_db()
         doc = await self._get_owned_session(db, session_id, user_id, is_admin=is_admin)
@@ -128,7 +126,7 @@ class MongoAnalyticsService:
         """Append a referenced event document and increment session event_count."""
         db = _require_db()
         session_doc = await self._get_owned_session(db, session_id, user_id, is_admin=is_admin)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         event_doc = {
             "_id": str(uuid.uuid4()),
             "session_id": session_id,
@@ -159,7 +157,7 @@ class MongoAnalyticsService:
         """Embed validated coaching feedback inside the learning session document."""
         db = _require_db()
         await self._get_owned_session(db, session_id, user_id, is_admin=is_admin)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         embedded = {
             "rating": payload.rating,
             "helpful": payload.helpful,
@@ -258,10 +256,7 @@ class MongoAnalyticsService:
                 )
                 for r in concept_rows
             ],
-            daily_activity=[
-                DailyActivityBucket(date=str(r["_id"]), events=int(r["events"]))
-                for r in daily_rows
-            ],
+            daily_activity=[DailyActivityBucket(date=str(r["_id"]), events=int(r["events"])) for r in daily_rows],
         )
 
 

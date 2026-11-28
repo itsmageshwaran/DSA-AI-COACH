@@ -20,7 +20,7 @@ router = APIRouter(prefix="/topics", tags=["Topic Learning"])
 async def get_topic_preview(
     topic_identifier: str,
     current_user: User = Depends(get_current_active_user),
-    session: AsyncSession = Depends(get_async_session)
+    session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, Any]:
     """Retrieve full structured 4-phase learning journey for a DSA concept."""
     preferred_lang = (
@@ -30,8 +30,5 @@ async def get_topic_preview(
     )
     async with UnitOfWork(session) as uow:
         return await TopicService.get_topic_learning_data(
-            uow=uow,
-            topic_identifier=topic_identifier,
-            user_id=current_user.id,
-            preferred_language=preferred_lang
+            uow=uow, topic_identifier=topic_identifier, user_id=current_user.id, preferred_language=preferred_lang
         )

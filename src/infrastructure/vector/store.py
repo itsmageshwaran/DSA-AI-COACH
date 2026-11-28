@@ -17,9 +17,7 @@ class BaseVectorStore(ABC):
     """Abstract Vector Store interface."""
 
     @abstractmethod
-    async def add_documents(
-        self, documents: list[VectorDocument], service: BaseEmbeddingService | None = None
-    ) -> None:
+    async def add_documents(self, documents: list[VectorDocument], service: BaseEmbeddingService | None = None) -> None:
         """Add documents to vector index."""
 
     @abstractmethod
@@ -50,9 +48,7 @@ class InMemoryVectorStore(BaseVectorStore):
             return self._custom_service
         return get_embedding_service()
 
-    async def add_documents(
-        self, documents: list[VectorDocument], service: BaseEmbeddingService | None = None
-    ) -> None:
+    async def add_documents(self, documents: list[VectorDocument], service: BaseEmbeddingService | None = None) -> None:
         """Add documents and ensure embeddings match the target model and dimension."""
         svc = service or self.embedding_service
 

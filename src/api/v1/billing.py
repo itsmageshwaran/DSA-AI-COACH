@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -208,7 +208,7 @@ def _validate_webhook_event(event: dict[str, Any]) -> tuple[str, str, datetime |
     event_created_dt: datetime | None = None
     if event_created_ts is not None:
         try:
-            event_created_dt = datetime.fromtimestamp(int(event_created_ts), tz=timezone.utc)
+            event_created_dt = datetime.fromtimestamp(int(event_created_ts), tz=UTC)
         except (TypeError, ValueError, OSError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid event created timestamp"
@@ -247,7 +247,7 @@ async def _apply_webhook_entitlement(
     effective_dt = event_created_dt or now
     if sub and sub.current_period_start:
         existing_start = (
-            sub.current_period_start.replace(tzinfo=timezone.utc)
+            sub.current_period_start.replace(tzinfo=UTC)
             if sub.current_period_start.tzinfo is None
             else sub.current_period_start
         )
@@ -305,7 +305,7 @@ async def billing_webhook(
     except WebhookSignatureError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     event_id, event_type, event_created_dt = _validate_webhook_event(event)
 
     existing_stmt = select(BillingWebhookEvent).where(BillingWebhookEvent.event_id == event_id)

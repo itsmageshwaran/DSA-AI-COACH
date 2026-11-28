@@ -105,5 +105,5 @@ async def check_redis_health() -> str:
     try:
         ping_ok = await asyncio.wait_for(client.ping(), timeout=2.0)
         return "connected" if ping_ok else "unavailable"
-    except (RedisError, OSError, asyncio.TimeoutError, Exception):
+    except (TimeoutError, RedisError, OSError, Exception):
         return "unavailable"

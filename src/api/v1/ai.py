@@ -97,6 +97,7 @@ async def get_ai_usage(
     or user-specific metrics.
     """
     from src.infrastructure.ai.telemetry import usage_tracker
+
     is_admin = current_user.is_superuser or (current_user.role and current_user.role.name == "admin")
 
     if is_admin and all_users:

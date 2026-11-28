@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,7 @@ def configure_logging() -> None:
         diagnose=True,
     )
     if settings.environment == "development":
-        log_path = Path(settings.project_root) / "logs" / f"{datetime.now(timezone.utc):%Y-%m-%d}.log"
+        log_path = Path(settings.project_root) / "logs" / f"{datetime.now(UTC):%Y-%m-%d}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         _loguru_logger.add(
             str(log_path),

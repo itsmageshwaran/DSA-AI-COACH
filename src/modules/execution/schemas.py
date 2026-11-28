@@ -55,8 +55,6 @@ class ExecutionSubmitResponse(BaseModel):
     status: str
     execution: ExecutionResult
     progress_updated: bool
-    new_achievements: list[UnlockedAchievement] = Field(
-        default_factory=list, description="Newly unlocked achievements"
-    )
+    new_achievements: list[UnlockedAchievement] = Field(default_factory=list, description="Newly unlocked achievements")
     mastery_update: MasteryUpdatePayload | None = None
     next_problem: NextProblemRecommendation | None = None

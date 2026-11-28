@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 from prometheus_client import Counter, Histogram
 
 from src.core.logging.logger import logger
 from src.infrastructure.ai.pricing import ModelPricingCatalog
-from src.infrastructure.ai.schemas import LLMResponse
 from src.infrastructure.telemetry.tracer import get_current_trace_id
 
 LLM_REQUEST_COUNT = Counter(
@@ -135,7 +134,7 @@ class AIUsageTracker:
             prompt_toks = sum(r.prompt_tokens for r in user_records)
             comp_toks = sum(r.completion_tokens for r in user_records)
             total_cost = sum(r.cost_usd for r in user_records if r.cost_usd is not None)
-            models = sorted(list({r.model for r in user_records}))
+            models = sorted({r.model for r in user_records})
 
             return {
                 "user_id": user_id,

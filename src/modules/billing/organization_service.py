@@ -28,7 +28,7 @@ class OrganizationService:
     ) -> bool:
         """Verify user is an active member of the organization and has required roles."""
         repo = BillingRepository(self.uow.session)
-        orgs = await repo.get_user_organizations(user_id)
+        await repo.get_user_organizations(user_id)
 
         # We manually fetch the specific membership role here.
         # Alternatively, the repo could fetch members directly.
@@ -40,7 +40,7 @@ class OrganizationService:
             .where(
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.organization_id == organization_id,
-                Organization.is_active == True,
+                Organization.is_active,
             )
         )
         result = await self.uow.session.execute(stmt)
@@ -49,10 +49,7 @@ class OrganizationService:
         if not member:
             return False
 
-        if required_roles and member.role not in required_roles:
-            return False
-
-        return True
+        return not (required_roles and member.role not in required_roles)
 
     async def require_organization_access(
         self, user_id: str, organization_id: str, required_roles: list[str] | None = None
@@ -84,7 +81,7 @@ class OrganizationService:
         request_id: str | None = None,
         metadata_info: dict[str, Any] | None = None,
     ) -> None:
-        """Create an immutable audit log record. (Implementation of PHASE 6 - Audit Logging)"""
+        """Create an immutable audit log record. (Implementation of PHASE 6 - Audit Logging)."""
         repo = BillingRepository(self.uow.session)
         audit_log = AuditLog(
             actor_id=actor_id,

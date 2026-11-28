@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from src.domain.auth.models import User
+from src.domain.learning.models import UserAchievement
 from src.infrastructure.database.dependencies import get_unit_of_work
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.modules.auth.dependencies import get_current_active_user
 from src.modules.learning.schemas import (
+    AchievementResponse,
     ConceptMasteryResponse,
     ProgressCreate,
     ProgressResponse,
@@ -62,10 +66,6 @@ async def record_progress(
     )
     return ProgressResponse.model_validate(record)
 
-from src.modules.learning.schemas import AchievementResponse
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from src.domain.learning.models import UserAchievement, Achievement
 
 @router.get("/me/achievements", response_model=list[AchievementResponse], summary="Get unlocked achievements")
 async def get_my_achievements(
@@ -81,7 +81,7 @@ async def get_my_achievements(
     )
     result = await uow.session.execute(stmt)
     records = result.scalars().all()
-    
+
     return [
         AchievementResponse(
             id=r.achievement.id,
@@ -92,7 +92,7 @@ async def get_my_achievements(
             achievement_type=r.achievement.type,
             name=r.achievement.title,
             icon_name=r.achievement.icon or "Trophy",
-            earned_at=r.earned_at.isoformat() if r.earned_at else ""
+            earned_at=r.earned_at.isoformat() if r.earned_at else "",
         )
         for r in records
         if r.achievement

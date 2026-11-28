@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,14 +102,15 @@ class ExecutionService:
             feedback=feedback_msg,
         )
         session.add(submission)
-        
+
         new_achievements: list[UnlockedAchievement] = []
         progress_updated = False
         mastery_update: MasteryUpdatePayload | None = None
         next_problem: NextProblemRecommendation | None = None
-        
+
         if exec_result.status == ExecutionStatus.ACCEPTED:
             from src.modules.learning.service import get_concept_mastery
+
             # Pre-mastery
             old_mastery = await get_concept_mastery(uow, user_id)
             old_mastery_dict = {m.concept_name: m.mastery_percentage for m in old_mastery}
@@ -121,25 +122,23 @@ class ExecutionService:
                 session=session,
             )
             from src.modules.learning.achievement_service import AchievementService
+
             new_achievements = await AchievementService.evaluate_achievements(uow, user_id)
-            
+
             # Post-mastery
             new_mastery = await get_concept_mastery(uow, user_id)
             new_mastery_dict = {m.concept_name: m.mastery_percentage for m in new_mastery}
-            
+
             # Find the concept that changed
             for concept, new_pct in new_mastery_dict.items():
                 old_pct = old_mastery_dict.get(concept, 0)
                 if new_pct > old_pct:
-                    mastery_update = {
-                        "concept": concept,
-                        "old_percentage": old_pct,
-                        "new_percentage": new_pct
-                    }
+                    mastery_update = {"concept": concept, "old_percentage": old_pct, "new_percentage": new_pct}
                     break
 
         # Calculate next problem for ANY submission, to update difficulty if failed
         from src.modules.learning.recommendation_service import RecommendationService
+
         next_problem = await RecommendationService.get_next_problem(uow, user_id)
 
         await session.commit()
@@ -153,18 +152,16 @@ class ExecutionService:
             progress_updated=progress_updated,
             new_achievements=new_achievements,
             mastery_update=mastery_update,
-            next_problem=next_problem
+            next_problem=next_problem,
         )
 
     def _extract_test_cases_from_exercise(self, exercise: Exercise) -> list[TestCaseInput]:
         """Generate test cases from exercise specifications or default fallback."""
-        if hasattr(exercise, 'test_cases_json') and exercise.test_cases_json:
+        if hasattr(exercise, "test_cases_json") and exercise.test_cases_json:
             test_cases: list[TestCaseInput] = []
             for tc in exercise.test_cases_json:
                 raw_input = tc.get("input")
-                normalized_input: dict[str, Any] | list[Any] | str = (
-                    raw_input if raw_input is not None else {}
-                )
+                normalized_input: dict[str, Any] | list[Any] | str = raw_input if raw_input is not None else {}
                 test_cases.append(
                     TestCaseInput(
                         input_data=normalized_input,
@@ -198,16 +195,15 @@ class ExecutionService:
                 lesson_id=lesson_id,
                 completed=True,
                 score=score,
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
             session.add(progress)
             return True
 
         progress.completed = True
         progress.score = max(progress.score or 0.0, score)
-        progress.completed_at = datetime.now(timezone.utc)
+        progress.completed_at = datetime.now(UTC)
         return True
 
 
 execution_service = ExecutionService()
-

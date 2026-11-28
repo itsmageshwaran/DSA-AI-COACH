@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -79,7 +79,7 @@ async def health(request: Request) -> HealthResponse:
         status=overall_status,
         version=app_version,
         environment=settings.environment,
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
         uptime=get_uptime(),
         database=db_status,
         redis=redis_status,

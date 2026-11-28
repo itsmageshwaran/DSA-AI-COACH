@@ -7,17 +7,24 @@ from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 class UserProfileBase(BaseModel):
+    """Optional learner profile fields used during onboarding."""
+
     career_goal: str | None = None
     experience_level: str | None = None
     preferred_language: str | None = None
     onboarding_completed: bool = False
 
+
 class UserProfileUpdate(UserProfileBase):
-    pass
+    """Fields that may be changed in a learner profile."""
+
 
 class UserProfileResponse(UserProfileBase):
+    """Learner profile returned by the API."""
+
     model_config = ConfigDict(from_attributes=True)
     user_id: str
+
 
 class UserResponse(BaseModel):
     """User profile response schema."""

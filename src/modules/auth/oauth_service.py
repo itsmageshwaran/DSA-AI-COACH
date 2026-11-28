@@ -106,14 +106,16 @@ class GitHubOAuthService:
             ttl=600,
         )
 
-        params = urlencode({
-            "client_id": settings.github_client_id.strip(),
-            "redirect_uri": effective_redirect,
-            "scope": "read:user user:email",
-            "state": state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        })
+        params = urlencode(
+            {
+                "client_id": settings.github_client_id.strip(),
+                "redirect_uri": effective_redirect,
+                "scope": "read:user user:email",
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }
+        )
         return {
             "provider": "github",
             "authorization_url": f"{self.AUTHORIZE_URL}?{params}",

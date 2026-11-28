@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tree_sitter
 import tree_sitter_python
 from tree_sitter import Language, Parser
 
@@ -30,7 +29,7 @@ class TreeSitterPythonAdapter:
 
     def parse(self, code: str) -> NormalizedCodeRepresentation:
         """Parse Python source code and return normalized representation.
-        
+
         Enforces a strict 10 KB (10,000 bytes) limit before parser invocation.
         """
         # 1. Enforce byte limit BEFORE parser invocation

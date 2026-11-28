@@ -84,9 +84,7 @@ class OAuthAccount(BaseModel):
     """Linked third-party OAuth identity with verified email tracking."""
 
     __tablename__ = "oauth_accounts"
-    __table_args__ = (
-        UniqueConstraint("provider", "provider_user_id", name="uq_oauth_provider_subject"),
-    )
+    __table_args__ = (UniqueConstraint("provider", "provider_user_id", name="uq_oauth_provider_subject"),)
 
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
