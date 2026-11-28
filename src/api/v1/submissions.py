@@ -9,7 +9,7 @@ from src.infrastructure.database.dependencies import get_unit_of_work
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.infrastructure.repositories.learning_repository import SubmissionRepository
 from src.modules.auth.dependencies import get_current_active_user
-from src.modules.learning.schemas import SubmissionCreate, SubmissionResponse
+from src.modules.learning.schemas import AchievementResponse, SubmissionCreate, SubmissionResponse
 from src.modules.learning.service import submit_exercise, submit_external_completion
 from pydantic import BaseModel
 
@@ -53,7 +53,7 @@ async def create_external_completion(
         status=submission.status,
         feedback=submission.feedback,
         created_at=submission.created_at,
-        new_achievements=new_achievements
+        new_achievements=[AchievementResponse(**ach) for ach in new_achievements],
     )
 
 
@@ -87,7 +87,7 @@ async def create_submission(
         status=submission.status,
         feedback=submission.feedback,
         created_at=submission.created_at,
-        new_achievements=new_achievements
+        new_achievements=[AchievementResponse(**ach) for ach in new_achievements],
     )
 
 

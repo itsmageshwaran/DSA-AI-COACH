@@ -11,6 +11,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from src.core.security.jwt import decode_token
 from src.domain.auth.models import User
+from src.infrastructure.agents.orchestrator import agent_orchestrator
+from src.infrastructure.agents.state import AgentState
 from src.infrastructure.agents.tutor_service import tutor_service
 from src.infrastructure.ai.guardrails.input_guard import input_guardrail
 from src.infrastructure.ai.structured_output import StructuredOutputValidationError
@@ -18,6 +20,7 @@ from src.infrastructure.database.session import AsyncSessionFactory
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.infrastructure.repositories.user_repository import UserRepository
 from src.modules.billing.entitlement_service import EntitlementService
+from src.modules.billing.rate_limit import check_rate_limit_key
 
 router = APIRouter()
 
@@ -51,6 +54,134 @@ class TutorConnectionManager:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
 
+    async def _handle_socratic_guide(
+        self,
+        websocket: WebSocket,
+        msg: TutorClientMessage,
+        user_id: str,
+        code: str,
+        context: dict[str, Any] | None,
+    ) -> None:
+        action = msg.action
+        await websocket.send_json({"event": "stream_start", "action": action})
+        session_id = msg.session_id or f"sess_{user_id}"
+
+        if msg.structured or action == "socratic_coaching":
+            coaching, retrieved_docs = await tutor_service.socratic_guide_structured(
+                session_id=session_id,
+                user_id=user_id,
+                code=code,
+                execution_result=msg.execution_result,
+                ast_analysis=msg.ast_analysis,
+                context=context,
+            )
+            await websocket.send_json({
+                "event": "structured_coaching",
+                "action": action,
+                "data": coaching.model_dump(),
+                "sources": [d.document.id for d in retrieved_docs],
+            })
+        else:
+            async for chunk in tutor_service.socratic_guide_stream(
+                session_id=session_id,
+                user_id=user_id,
+                code=code,
+                execution_result=msg.execution_result,
+                ast_analysis=msg.ast_analysis,
+                context=context,
+            ):
+                await websocket.send_json({"event": "token", "chunk": chunk})
+
+        await websocket.send_json({"event": "stream_end", "action": action})
+
+    async def _handle_agent_coach(
+        self,
+        websocket: WebSocket,
+        msg: TutorClientMessage,
+        user_id: str,
+        code: str,
+        context: dict[str, Any] | None,
+    ) -> None:
+        action = msg.action
+        await websocket.send_json({"event": "stream_start", "action": action})
+        sess_id = msg.session_id or f"sess_{user_id}"
+        async with AsyncSessionFactory() as db:
+            await tutor_service.get_or_create_session(db, sess_id, user_id)
+
+        concept_label = (context or {}).get("current_concept", "DSA")
+        difficulty_label = (context or {}).get("exercise_difficulty", "N/A")
+        goal_prompt = (
+            f"Analyze student code for concept '{concept_label}' "
+            f"(difficulty: {difficulty_label}) using AST, execution, and RAG tools."
+        )
+        agent_state = AgentState(
+            session_id=sess_id,
+            task_prompt=goal_prompt,
+            code=code,
+            language=str((context or {}).get("preferred_language") or "python"),
+            user_id=user_id,
+            max_iterations=4,
+        )
+        final_state = await agent_orchestrator.run(agent_state, is_authenticated=True)
+        await tutor_service.append_message(sess_id, "user", f"Tool-backed review requested: {code[:100]}...")
+        await tutor_service.append_message(sess_id, "assistant", final_state.final_output)
+        await websocket.send_json({
+            "event": "agent_coaching",
+            "action": action,
+            "session_id": sess_id,
+            "data": {
+                "final_output": final_state.final_output,
+                "tool_trace": final_state.tool_trace,
+                "ast_analysis": final_state.ast_analysis,
+                "execution_result": final_state.execution_result,
+                "rag_sources": [r.get("id") for r in final_state.rag_context if isinstance(r, dict)],
+                "provider_supports_tools": final_state.provider_supports_tools,
+                "termination_reason": final_state.termination_reason,
+            },
+        })
+        await websocket.send_json({"event": "stream_end", "action": action})
+
+    async def _dispatch_action(
+        self,
+        websocket: WebSocket,
+        msg: TutorClientMessage,
+        user_id: str,
+        code: str,
+        context: dict[str, Any] | None,
+    ) -> None:
+        action = msg.action
+        session_id = msg.session_id or f"sess_{user_id}"
+        if action in ("socratic_guide", "socratic_coaching"):
+            await self._handle_socratic_guide(websocket, msg, user_id, code, context)
+            return
+        if action == "agent_coach":
+            await self._handle_agent_coach(websocket, msg, user_id, code, context)
+            return
+        if action == "code_auditor":
+            await websocket.send_json({"event": "stream_start", "action": action})
+            async for chunk in tutor_service.code_auditor_stream(
+                session_id=session_id,
+                user_id=user_id,
+                code=code,
+                ast_analysis=msg.ast_analysis,
+                context=context,
+            ):
+                await websocket.send_json({"event": "token", "chunk": chunk})
+            await websocket.send_json({"event": "stream_end", "action": action})
+            return
+        if action == "complexity_analyst":
+            await websocket.send_json({"event": "stream_start", "action": action})
+            async for chunk in tutor_service.complexity_analyst_stream(
+                session_id=session_id,
+                user_id=user_id,
+                code=code,
+                context=context,
+            ):
+                await websocket.send_json({"event": "token", "chunk": chunk})
+            await websocket.send_json({"event": "stream_end", "action": action})
+            return
+        await websocket.send_json({"error": f"Unknown action: {action}"})
+
     async def process_message(
         self,
         websocket: WebSocket,
@@ -76,67 +207,7 @@ class TutorConnectionManager:
             code = guard_res.sanitized_prompt
 
         try:
-            if action in ("socratic_guide", "socratic_coaching"):
-                await websocket.send_json({"event": "stream_start", "action": action})
-
-                if msg.structured or action == "socratic_coaching":
-                    # Produce strictly validated structured coaching output with RAG
-                    coaching, retrieved_docs = await tutor_service.socratic_guide_structured(
-                        session_id=msg.session_id or f"sess_{user_id}",
-                        user_id=user_id,
-                        code=code,
-                        execution_result=msg.execution_result,
-                        ast_analysis=msg.ast_analysis,
-                        context=context,
-                    )
-
-                    # Emit validated structured output event
-                    await websocket.send_json({
-                        "event": "structured_coaching",
-                        "action": action,
-                        "data": coaching.model_dump(),
-                        "sources": [d.document.id for d in retrieved_docs],
-                    })
-                else:
-                    # Stream tokens for legacy streaming clients
-                    async for chunk in tutor_service.socratic_guide_stream(
-                        session_id=msg.session_id or f"sess_{user_id}",
-                        user_id=user_id,
-                        code=code,
-                        execution_result=msg.execution_result,
-                        ast_analysis=msg.ast_analysis,
-                        context=context,
-                    ):
-                        await websocket.send_json({"event": "token", "chunk": chunk})
-
-                await websocket.send_json({"event": "stream_end", "action": action})
-
-            elif action == "code_auditor":
-                await websocket.send_json({"event": "stream_start", "action": action})
-                async for chunk in tutor_service.code_auditor_stream(
-                    session_id=msg.session_id or f"sess_{user_id}",
-                    user_id=user_id,
-                    code=code,
-                    ast_analysis=msg.ast_analysis,
-                    context=context,
-                ):
-                    await websocket.send_json({"event": "token", "chunk": chunk})
-                await websocket.send_json({"event": "stream_end", "action": action})
-
-            elif action == "complexity_analyst":
-                await websocket.send_json({"event": "stream_start", "action": action})
-                async for chunk in tutor_service.complexity_analyst_stream(
-                    session_id=msg.session_id or f"sess_{user_id}",
-                    user_id=user_id,
-                    code=code,
-                    context=context,
-                ):
-                    await websocket.send_json({"event": "token", "chunk": chunk})
-                await websocket.send_json({"event": "stream_end", "action": action})
-
-            else:
-                await websocket.send_json({"error": f"Unknown action: {action}"})
-
+            await self._dispatch_action(websocket, msg, user_id, code, context)
         except StructuredOutputValidationError as e:
             logger.warning(f"Structured output error for action '{action}': {e}")
             await websocket.send_json({
@@ -144,7 +215,9 @@ class TutorConnectionManager:
                 "action": action,
                 "error": "The AI coach was unable to format structured feedback.",
                 "code": "STRUCTURED_COACHING_UNAVAILABLE",
-                "fallback_guidance": "Trace your base cases and loop termination manually while the coaching service recovers.",
+                "fallback_guidance": (
+                    "Trace your base cases and loop termination manually while the coaching service recovers."
+                ),
             })
             await websocket.send_json({"event": "stream_end", "action": action})
         except Exception as e:
@@ -204,6 +277,20 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                         await websocket.send_json({"error": f"Invalid message format: {'; '.join(err_details)}"})
                         continue
 
+                    # WebSocket Action Rate Limit (distinct from daily usage quota)
+                    rl_res = await check_rate_limit_key(
+                        f"ws_tutor:{user.id}:{client_msg.action}",
+                        requests=20,
+                        window=60,
+                    )
+                    if not rl_res.allowed:
+                        await websocket.send_json({
+                            "error": "Rate limit exceeded for coaching actions. Please wait before retrying.",
+                            "code": "RATE_LIMIT_EXCEEDED",
+                            "retry_after": rl_res.retry_after,
+                        })
+                        continue
+
                     # Entitlement Quota Check
                     uow = UnitOfWork(session=session)
                     entitlement_service = EntitlementService(uow)
@@ -219,10 +306,11 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                         continue
 
                     # Context derivation
+                    profile = getattr(user, "profile", None)
                     user_context = {
-                        "career_goal": user.profile.career_goal if getattr(user, "profile", None) else "General Software Engineering",
-                        "experience_level": user.profile.experience_level if getattr(user, "profile", None) else "Beginner",
-                        "preferred_language": user.profile.preferred_language if getattr(user, "profile", None) else "python",
+                        "career_goal": profile.career_goal if profile else "General Software Engineering",
+                        "experience_level": profile.experience_level if profile else "Beginner",
+                        "preferred_language": profile.preferred_language if profile else "python",
                         "exercise_difficulty": client_msg.difficulty or "N/A",
                         "current_concept": client_msg.concept or "N/A",
                     }

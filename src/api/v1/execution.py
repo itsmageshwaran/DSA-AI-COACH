@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domain.auth.models import User
 from src.infrastructure.database.dependencies import get_db_session
 from src.modules.auth.dependencies import get_current_active_user
+from src.modules.billing.rate_limit import rate_limit
 from src.modules.execution.schemas import (
     ExecutionRunRequest,
     ExecutionRunResponse,
@@ -27,6 +28,7 @@ router = APIRouter()
     status_code=status.HTTP_200_OK,
     response_model=ExecutionRunResponse,
     tags=["Code Execution"],
+    dependencies=[Depends(rate_limit(requests=30, window=60, policy="user_or_ip", scope="execution_run"))],
 )
 async def run_code(
     request: ExecutionRunRequest,
@@ -43,6 +45,7 @@ async def run_code(
     status_code=status.HTTP_200_OK,
     response_model=ExecutionSubmitResponse,
     tags=["Code Execution"],
+    dependencies=[Depends(rate_limit(requests=30, window=60, policy="user_or_ip", scope="execution_submit"))],
 )
 async def submit_code(
     request: ExecutionSubmitRequest,

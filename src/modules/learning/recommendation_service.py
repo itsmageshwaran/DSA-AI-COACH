@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import random
+from typing import TypedDict
+
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 from src.infrastructure.database.unit_of_work import UnitOfWork
@@ -12,9 +14,21 @@ from src.modules.learning.roadmap_service import RoadmapService
 
 DIFFICULTY_LEVELS = ["easy", "easy+", "medium", "medium+", "hard", "advanced"]
 
+
+class NextProblemRecommendation(TypedDict):
+    """Next recommended exercise payload."""
+
+    exercise_id: str | None
+    title: str
+    difficulty: str
+    concept: str
+    roadmap_phase: str
+    reason: str
+
+
 class RecommendationService:
     @staticmethod
-    async def get_next_problem(uow: UnitOfWork, user_id: str) -> dict:
+    async def get_next_problem(uow: UnitOfWork, user_id: str) -> NextProblemRecommendation:
         """Determine the next best problem based on roadmap and difficulty progression."""
         
         # 1. Get user roadmap phase
@@ -32,8 +46,8 @@ class RecommendationService:
                 "reason": "You have completed your personalized roadmap."
             }
             
-        concept_id = current_phase.get("concept_id")
-        concept_name = current_phase.get("name")
+        concept_id = current_phase["concept_id"]
+        concept_name = current_phase["name"]
         
         # 2. Get user submissions for this concept to determine difficulty
         # We need all exercises for this concept
@@ -59,7 +73,7 @@ class RecommendationService:
         failed_by_diff = {d: 0 for d in DIFFICULTY_LEVELS}
         
         # Group submissions by exercise to only count distinct successful exercises
-        exercise_status = {}
+        exercise_status: dict[str, str] = {}
         for sub in submissions:
             ex_diff = next((ex.difficulty for lesson in lessons for ex in lesson.exercises if ex.id == sub.exercise_id), "easy")
             if sub.exercise_id not in exercise_status or exercise_status[sub.exercise_id] != "passed":

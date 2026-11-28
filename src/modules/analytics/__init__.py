@@ -1,0 +1,1 @@
+"""MongoDB analytics package."""

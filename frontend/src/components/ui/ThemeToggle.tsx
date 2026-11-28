@@ -67,9 +67,9 @@ export function ThemeToggle({ className, size = 'sm', variant = 'segmented' }: T
             <Icon
               className={cn(
                 "w-3.5 h-3.5 shrink-0 transition-colors",
-                isActive && opt.value === 'light' && "text-amber-500 dark:text-amber-400",
-                isActive && opt.value === 'dark' && "text-blue-500 dark:text-blue-400",
-                isActive && opt.value === 'system' && "text-accent"
+                isActive && opt.value === 'light' && "text-warning",
+                isActive && opt.value === 'dark' && "text-accent",
+                isActive && opt.value === 'system' && "text-text-primary"
               )}
             />
             {size === 'md' && <span>{opt.label}</span>}

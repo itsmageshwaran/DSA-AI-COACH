@@ -19,7 +19,11 @@ class ApplicationException(Exception):
         super().__init__(detail)
 
 
-def _error_response(message: str, status_code: int) -> JSONResponse:
+def _error_response(
+    message: str,
+    status_code: int,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     """Standardized JSON error payload."""
     payload = {
         "error": {
@@ -27,14 +31,17 @@ def _error_response(message: str, status_code: int) -> JSONResponse:
             "code": status_code,
         },
     }
-    return JSONResponse(status_code=status_code, content=payload)
+    return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
 def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     """Handle standard HTTP exceptions."""
     req_id = getattr(request.state, "request_id", None)
     logger.error("HTTPException: {}", exc.detail, request_id=req_id)
-    return _error_response(str(exc.detail), exc.status_code)
+    merged_headers: dict[str, str] = dict(getattr(request.state, "rate_limit_headers", {}) or {})
+    if getattr(exc, "headers", None):
+        merged_headers.update(exc.headers)  # type: ignore[arg-type]
+    return _error_response(str(exc.detail), exc.status_code, headers=merged_headers or None)
 
 
 def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -5,9 +5,10 @@ import { LearningPathPage } from './pages/LearningPathPage';
 import { TopicLearningPage } from './pages/TopicLearningPage';
 import { ProblemLibraryPage } from './pages/ProblemLibraryPage';
 import { ProblemWorkspacePage } from './pages/ProblemWorkspacePage';
-import { AuthPage } from './pages/AuthPage';
+import { AuthPage, OAuthCallbackPage } from './pages/AuthPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { OnboardingPage } from './pages/OnboardingPage';
+import { JsLabPage } from './pages/JsLabPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
 
 function App() {
@@ -15,6 +16,7 @@ function App() {
     <Routes>
       <Route path="/login" element={<AuthPage />} />
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/auth/callback" element={<OAuthCallbackPage />} />
       
       <Route element={<ProtectedRoute />}>
         <Route path="/onboarding" element={<OnboardingPage />} />
@@ -27,6 +29,7 @@ function App() {
           <Route path="topics/:topicId" element={<TopicLearningPage />} />
           <Route path="learn/:topicId" element={<TopicLearningPage />} />
           <Route path="problems" element={<ProblemLibraryPage />} />
+          <Route path="js-lab" element={<JsLabPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="coach" element={<Navigate to="/progress" replace />} />
         </Route>

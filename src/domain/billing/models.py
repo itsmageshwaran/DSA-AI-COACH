@@ -128,3 +128,16 @@ class AuditLog(BaseModel):
     request_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     metadata_info: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class BillingWebhookEvent(BaseModel):
+    """Idempotency ledger for processed payment gateway webhook events."""
+
+    __tablename__ = "billing_webhook_events"
+
+    provider: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    event_id: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="processed", nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

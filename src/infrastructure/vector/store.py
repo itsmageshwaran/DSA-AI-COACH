@@ -79,9 +79,14 @@ class InMemoryVectorStore(BaseVectorStore):
             self._doc_dimensions[doc.id] = svc.dimension
 
     async def search(
-        self, query: str, top_k: int = 3, service: BaseEmbeddingService | None = None
+        self,
+        query: str,
+        top_k: int = 3,
+        service: BaseEmbeddingService | None = None,
+        owner_user_id: str | None = None,
+        include_user_uploads: bool = False,
     ) -> list[SearchResult]:
-        """Perform cosine similarity vector search over indexed documents with model alignment."""
+        """Perform cosine similarity vector search over permitted documents with model alignment."""
         if not self._documents:
             return []
 
@@ -112,12 +117,28 @@ class InMemoryVectorStore(BaseVectorStore):
         results: list[SearchResult] = []
 
         for doc in self._documents.values():
+            is_upload = doc.metadata.get("source") == "user_upload"
+            if is_upload and (
+                not include_user_uploads or not owner_user_id or doc.metadata.get("owner_user_id") != owner_user_id
+            ):
+                continue
             score = cosine_similarity(query_vector, doc.embedding)
             results.append(SearchResult(document=doc, score=round(score, 4)))
 
         # Sort descending by score
         results.sort(key=lambda r: r.score, reverse=True)
         return results[:top_k]
+
+    def delete_documents(self, doc_ids: list[str]) -> int:
+        """Remove documents and their embedding metadata by ID."""
+        removed = 0
+        for doc_id in doc_ids:
+            if doc_id in self._documents:
+                self._documents.pop(doc_id, None)
+                removed += 1
+            self._doc_model_ids.pop(doc_id, None)
+            self._doc_dimensions.pop(doc_id, None)
+        return removed
 
     def clear(self) -> None:
         """Clear all indexed documents and metadata."""

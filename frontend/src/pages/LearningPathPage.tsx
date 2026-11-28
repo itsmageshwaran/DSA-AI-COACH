@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
-import { Map, BookOpen, ArrowRight, Compass, CheckCircle2, Lock, PlayCircle, Loader2 } from 'lucide-react';
+import { useCallback, useState, useEffect } from 'react';
+import { BookOpen, ArrowRight, Compass, CheckCircle2, Lock, PlayCircle, Loader2 } from 'lucide-react';
 import { learningApi } from '../services/learning';
 import type { RoadmapResponse } from '../services/learning';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
-import { EmptyState } from '../components/ui/EmptyState';
+import { StateBanner } from '../components/ui/StateBanner';
 import { cn } from '../lib/utils';
 import { useNavigate } from 'react-router-dom';
 
@@ -15,19 +15,22 @@ export function LearningPathPage() {
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    async function loadRoadmap() {
-      try {
-        const data = await learningApi.getRoadmap();
-        setRoadmap(data);
-      } catch (err: any) {
-        setError('Failed to load personalized roadmap.');
-      } finally {
-        setIsLoading(false);
-      }
+  const loadRoadmap = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await learningApi.getRoadmap();
+      setRoadmap(data);
+    } catch {
+      setError('Failed to load personalized roadmap.');
+    } finally {
+      setIsLoading(false);
     }
-    loadRoadmap();
   }, []);
+
+  useEffect(() => {
+    loadRoadmap();
+  }, [loadRoadmap]);
 
   if (isLoading) {
     return (
@@ -43,13 +46,12 @@ export function LearningPathPage() {
   if (error || !roadmap) {
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6 min-w-0">
-        <Card className="border-error-subtle bg-error-subtle/30 shadow-2xs">
-          <EmptyState
-            icon={Map}
-            title="Roadmap Unavailable"
-            description={error || "Could not fetch your roadmap."}
-          />
-        </Card>
+        <StateBanner
+          tone="error"
+          title="Roadmap unavailable"
+          description={error || 'Could not fetch your roadmap.'}
+          onRetry={loadRoadmap}
+        />
       </div>
     );
   }
@@ -123,7 +125,7 @@ export function LearningPathPage() {
                           {phase.name}
                         </h2>
                         {isCurrent && (
-                          <Badge variant="default" className="bg-accent text-white text-[11px] font-semibold">
+                          <Badge variant="default" className="bg-accent text-text-inverse text-[11px] font-semibold">
                             Current Focus
                           </Badge>
                         )}

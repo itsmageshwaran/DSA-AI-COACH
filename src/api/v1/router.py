@@ -6,21 +6,25 @@ from fastapi import APIRouter
 
 from src.api.v1.agents import router as agents_router
 from src.api.v1.ai import router as ai_router
+from src.api.v1.analytics import router as analytics_router
 from src.api.v1.auth import router as auth_router
+from src.api.v1.billing import router as billing_router
 from src.api.v1.courses import router as courses_router
 from src.api.v1.execution import router as execution_router
 from src.api.v1.exercises import router as exercises_router
 from src.api.v1.health import router as health_router
 from src.api.v1.knowledge import router as knowledge_router
+from src.api.v1.learning_intelligence import router as learning_intelligence_router
 from src.api.v1.learning_paths import router as learning_paths_router
 from src.api.v1.lessons import router as lessons_router
 from src.api.v1.modules import router as modules_router
 from src.api.v1.progress import router as progress_router
+from src.api.v1.recommendations import router as recommendations_router
 from src.api.v1.submissions import router as submissions_router
+from src.api.v1.topics import router as topics_router
 from src.api.v1.tutor import router as tutor_router
-from src.api.v1.learning_intelligence import router as learning_intelligence_router
+from src.api.v1.uploads import router as uploads_router
 from src.api.v1.users import router as users_router
-from src.api.v1.billing import router as billing_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
@@ -42,8 +46,7 @@ api_router.include_router(knowledge_router, prefix="/knowledge", tags=["Knowledg
 api_router.include_router(agents_router, prefix="/agents", tags=["Agent Framework"])
 api_router.include_router(tutor_router, prefix="/ws/tutor", tags=["Tutor WebSockets"])
 api_router.include_router(learning_intelligence_router)
-
-from src.api.v1.recommendations import router as recommendations_router
-from src.api.v1.topics import router as topics_router
 api_router.include_router(recommendations_router)
 api_router.include_router(topics_router)
+api_router.include_router(analytics_router)
+api_router.include_router(uploads_router)

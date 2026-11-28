@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 from sqlalchemy import select
 from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.domain.learning.models import Achievement, UserAchievement, Submission
 
+
+class UnlockedAchievement(TypedDict):
+    """Serialized payload for a newly unlocked achievement."""
+
+    id: str
+    type: str
+    title: str
+    description: str
+    icon: str | None
+
+
 class AchievementService:
     @staticmethod
-    async def evaluate_achievements(uow: UnitOfWork, user_id: str) -> list[dict]:
+    async def evaluate_achievements(uow: UnitOfWork, user_id: str) -> list[UnlockedAchievement]:
         """Evaluate and unlock new achievements for the user."""
-        newly_unlocked = []
+        newly_unlocked: list[UnlockedAchievement] = []
         
         # 1. Fetch user's existing achievements
         user_ach_result = await uow.session.execute(

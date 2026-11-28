@@ -1,20 +1,67 @@
-"""NVIDIA NIM LLM Provider wrapper."""
+"""NVIDIA NIM LLM Provider wrapper with OpenAI-compatible tool calling."""
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import AsyncGenerator
+from typing import Any, cast
 
-from openai import AsyncOpenAI
 from loguru import logger
+from openai import AsyncOpenAI, AsyncStream, BadRequestError
+from openai.types.chat import ChatCompletionChunk
 
 from src.core.config.settings import settings
-from src.infrastructure.ai.providers.base import BaseLLMProvider
-from src.infrastructure.ai.schemas import LLMMessage, LLMResponse
+from src.infrastructure.ai.providers.base import BaseLLMProvider, ToolCallingUnsupportedError
+from src.infrastructure.ai.schemas import LLMMessage, LLMResponse, ToolCall
+
+
+def _serialize_messages(messages: list[LLMMessage]) -> list[dict[str, Any]]:
+    formatted: list[dict[str, Any]] = []
+    for msg in messages:
+        payload: dict[str, Any] = {"role": msg.role, "content": msg.content}
+        if msg.tool_calls:
+            payload["tool_calls"] = msg.tool_calls
+        if msg.tool_call_id:
+            payload["tool_call_id"] = msg.tool_call_id
+        if msg.name:
+            payload["name"] = msg.name
+        formatted.append(payload)
+    return formatted
+
+
+def _parse_tool_calls(raw_calls: Any) -> list[ToolCall]:
+    parsed: list[ToolCall] = []
+    if not raw_calls:
+        return parsed
+    for tc in raw_calls:
+        fn = getattr(tc, "function", None)
+        if not fn:
+            continue
+        raw_args = getattr(fn, "arguments", "{}") or "{}"
+        try:
+            args_dict = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+        except Exception:
+            args_dict = {"_raw_arguments": str(raw_args)}
+        parsed.append(
+            ToolCall(
+                id=str(getattr(tc, "id", "")),
+                name=str(getattr(fn, "name", "")),
+                arguments=args_dict if isinstance(args_dict, dict) else {},
+            )
+        )
+    return parsed
 
 
 class NimLLMProvider(BaseLLMProvider):
     """NVIDIA NIM LLM provider integration."""
+
+    _TOOL_CAPABLE_MODELS = {
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "mistralai/mistral-large-4-1t-a52b",
+    }
 
     @property
     def name(self) -> str:
@@ -23,8 +70,20 @@ class NimLLMProvider(BaseLLMProvider):
 
     @property
     def supported_models(self) -> list[str]:
-        """Supported NVIDIA NIM model names."""
-        return ["nvidia/nemotron-3-super-120b-a12b", "meta/llama-3.3-70b-instruct"]
+        """Supported active NVIDIA NIM model names."""
+        return [
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "nvidia/nemotron-3-ultra-550b-a55b",
+            "mistralai/mistral-large-4-1t-a52b",
+        ]
+
+    def supports_tool_calling(self, model: str | None = None) -> bool:
+        """Report whether NIM API key is configured and target model supports tool calling."""
+        if not settings.nim_api_key:
+            return False
+        selected = (model or self.supported_models[0]).lower()
+        return selected in self._TOOL_CAPABLE_MODELS
 
     def _get_client(self) -> AsyncOpenAI | None:
         """Get an initialized AsyncOpenAI client configured for NIM."""
@@ -41,10 +100,12 @@ class NimLLMProvider(BaseLLMProvider):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
     ) -> LLMResponse:
-        """Generate response via NIM API."""
+        """Generate response via NIM API with optional tool calling."""
         start_time = time.perf_counter()
-        selected_model = model or "nvidia/nemotron-3-super-120b-a12b"
+        selected_model = model or self.supported_models[0]
         client = self._get_client()
 
         if not client:
@@ -57,21 +118,29 @@ class NimLLMProvider(BaseLLMProvider):
                 completion_tokens=0,
                 total_tokens=0,
                 latency_ms=round(elapsed_ms, 2),
-                finish_reason="stop",
+                finish_reason="unconfigured",
+                supports_tool_calling=False,
             )
 
         try:
-            formatted_messages = [{"role": msg.role, "content": msg.content} for msg in messages]
-            response = await client.chat.completions.create(
-                model=selected_model,
-                messages=formatted_messages, # type: ignore
-                temperature=temperature,
-                max_tokens=max_tokens or 1024,
-                top_p=0.9,
-            )
+            formatted_messages = _serialize_messages(messages)
+            kwargs: dict[str, Any] = {
+                "model": selected_model,
+                "messages": formatted_messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens or 1024,
+                "top_p": 0.9,
+            }
+            if tools:
+                kwargs["tools"] = tools
+                kwargs["tool_choice"] = tool_choice or "auto"
+
+            response = await client.chat.completions.create(**kwargs)
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
-            content = response.choices[0].message.content or ""
+            choice = response.choices[0]
+            content = choice.message.content or ""
+            tool_calls = _parse_tool_calls(getattr(choice.message, "tool_calls", None))
 
             return LLMResponse(
                 content=content,
@@ -81,8 +150,16 @@ class NimLLMProvider(BaseLLMProvider):
                 completion_tokens=response.usage.completion_tokens if response.usage else 0,
                 total_tokens=response.usage.total_tokens if response.usage else 0,
                 latency_ms=round(elapsed_ms, 2),
-                finish_reason=response.choices[0].finish_reason or "stop",
+                finish_reason=choice.finish_reason or "stop",
+                tool_calls=tool_calls,
+                supports_tool_calling=self.supports_tool_calling(selected_model),
             )
+        except BadRequestError as e:
+            if tools and "tool" in str(e).lower():
+                err_msg = f"NIM model '{selected_model}' rejected tool calls: {e}"
+                raise ToolCallingUnsupportedError(err_msg) from e
+            logger.error(f"NIM bad request error: {e}")
+            raise
         except Exception as e:
             logger.error(f"NIM generation error: {e}")
             raise
@@ -95,23 +172,26 @@ class NimLLMProvider(BaseLLMProvider):
         max_tokens: int = 1000,
     ) -> AsyncGenerator[str, None]:
         """Stream response tokens via NIM API."""
-        selected_model = model or "nvidia/nemotron-3-super-120b-a12b"
+        selected_model = model or self.supported_models[0]
         client = self._get_client()
 
         if not client:
             yield "NIM Gateway (Fallback): API Key not configured."
             return
 
-        formatted_messages = [{"role": msg.role, "content": msg.content} for msg in messages]
-        
+        formatted_messages = _serialize_messages(messages)
+
         try:
-            stream = await client.chat.completions.create(
-                model=selected_model,
-                messages=formatted_messages, # type: ignore
-                temperature=temperature,
-                max_tokens=max_tokens or 1024,
-                top_p=0.9,
-                stream=True,
+            stream = cast(
+                AsyncStream[ChatCompletionChunk],
+                await client.chat.completions.create(
+                    model=selected_model,
+                    messages=formatted_messages,  # type: ignore[arg-type]
+                    temperature=temperature,
+                    max_tokens=max_tokens or 1024,
+                    top_p=0.9,
+                    stream=True,
+                ),
             )
 
             async for chunk in stream:
@@ -120,8 +200,7 @@ class NimLLMProvider(BaseLLMProvider):
                 delta = chunk.choices[0].delta
                 if delta.content is not None:
                     yield delta.content
-                    
+
         except Exception as e:
             logger.error(f"NIM stream error: {e}")
             raise
-

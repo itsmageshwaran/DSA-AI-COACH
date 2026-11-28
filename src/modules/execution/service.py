@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -18,7 +20,10 @@ from src.modules.execution.schemas import (
     ExecutionRunResponse,
     ExecutionSubmitRequest,
     ExecutionSubmitResponse,
+    MasteryUpdatePayload,
 )
+from src.modules.learning.achievement_service import UnlockedAchievement
+from src.modules.learning.recommendation_service import NextProblemRecommendation
 
 
 class ExecutionService:
@@ -98,10 +103,10 @@ class ExecutionService:
         )
         session.add(submission)
         
-        new_achievements = []
+        new_achievements: list[UnlockedAchievement] = []
         progress_updated = False
-        mastery_update = None
-        next_problem = None
+        mastery_update: MasteryUpdatePayload | None = None
+        next_problem: NextProblemRecommendation | None = None
         
         if exec_result.status == ExecutionStatus.ACCEPTED:
             from src.modules.learning.service import get_concept_mastery
@@ -154,13 +159,20 @@ class ExecutionService:
     def _extract_test_cases_from_exercise(self, exercise: Exercise) -> list[TestCaseInput]:
         """Generate test cases from exercise specifications or default fallback."""
         if hasattr(exercise, 'test_cases_json') and exercise.test_cases_json:
-            return [
-                TestCaseInput(
-                    input_data=tc.get("input"),
-                    expected_output=tc.get("expected"),
-                    is_hidden=tc.get("is_hidden", False)
-                ) for tc in exercise.test_cases_json
-            ]
+            test_cases: list[TestCaseInput] = []
+            for tc in exercise.test_cases_json:
+                raw_input = tc.get("input")
+                normalized_input: dict[str, Any] | list[Any] | str = (
+                    raw_input if raw_input is not None else {}
+                )
+                test_cases.append(
+                    TestCaseInput(
+                        input_data=normalized_input,
+                        expected_output=tc.get("expected"),
+                        is_hidden=bool(tc.get("is_hidden", False)),
+                    )
+                )
+            return test_cases
         return [
             TestCaseInput(input_data=[1, 2], expected_output=3, is_hidden=False),
         ]

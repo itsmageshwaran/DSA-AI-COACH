@@ -27,8 +27,9 @@ def register_middlewares(app: FastAPI) -> None:
         allow_headers=["*"],
     )
 
-    app.add_middleware(GZipMiddleware, minimum_size=500)
-
     app.add_middleware(RequestIDMiddleware)
 
     app.add_middleware(PrometheusMetricsMiddleware)
+
+    # Keep GZipMiddleware outermost so BaseHTTPMiddleware does not re-wrap compressed streams
+    app.add_middleware(GZipMiddleware, minimum_size=500)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -130,14 +130,15 @@ class Exercise(BaseModel):
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
     starter_code: Mapped[str | None] = mapped_column(Text, nullable=True)
     difficulty: Mapped[str] = mapped_column(String(50), default="easy", index=True, nullable=False)
-    test_cases_json: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    test_cases_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     entrypoint: Mapped[str] = mapped_column(String(100), default="solution")
 
     # Project B enrichments: Socratic hints, company tags, concept label, difficulty tier
     hints_json: Mapped[str | None] = mapped_column(Text, nullable=True)     # JSON array of 5 progressive hints
     company_tags: Mapped[str | None] = mapped_column(String(255), nullable=True)  # e.g. "Google · Amazon · Meta"
     required_concept: Mapped[str | None] = mapped_column(String(255), nullable=True)  # e.g. "Hash Map + complement"
-    difficulty_tier: Mapped[str | None] = mapped_column(String(50), nullable=True)  # "Basic" | "Intermediate" | "Advanced"
+    # "Basic" | "Intermediate" | "Advanced"
+    difficulty_tier: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     # LeetCode Companion Linking Metadata
     leetcode_slug: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -175,7 +176,7 @@ class UserAchievement(BaseModel):
 
     __tablename__ = "user_achievements"
     __table_args__ = (
-        UniqueConstraint('user_id', 'achievement_id', name='uq_user_achievement'),
+        UniqueConstraint("user_id", "achievement_id", name="uq_user_achievement"),
     )
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
@@ -213,7 +214,7 @@ class Progress(BaseModel):
 
     __tablename__ = "progress"
     __table_args__ = (
-        UniqueConstraint('user_id', 'lesson_id', name='uq_user_lesson_progress'),
+        UniqueConstraint("user_id", "lesson_id", name="uq_user_lesson_progress"),
     )
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
@@ -272,3 +273,25 @@ class TutorSession(BaseModel):
     else:
         user = relationship("User")
         exercise = relationship("Exercise")
+
+
+class StudyImport(BaseModel):
+    """User-uploaded study note or problem statement import indexed for personal retrieval."""
+
+    __tablename__ = "study_imports"
+
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    import_kind: Mapped[str] = mapped_column(String(40), default="study_note", nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="indexed", nullable=False)
+    parsed_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    if TYPE_CHECKING:
+        user: Mapped[User]
+    else:
+        user = relationship("User")

@@ -186,7 +186,7 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
                     )
 
                 data = res.json()
-                embedding = data["data"][0]["embedding"]
+                embedding: list[float] = [float(val) for val in data["data"][0]["embedding"]]
 
                 # Usage & Telemetry attribution
                 usage_info = data.get("usage", {})

@@ -34,6 +34,8 @@ export interface Exercise {
   title: string;
   instructions: string;
   starter_code?: string;
+  entrypoint?: string;
+  test_cases_json?: unknown;
   lesson_id: string;
   difficulty?: string;
   concept_name?: string;
@@ -55,18 +57,24 @@ export interface ConceptMasteryResponse {
 }
 
 export interface AchievementResponse {
-  achievement_type: string;
-  name: string;
+  id?: string;
+  type?: string;
+  title?: string;
+  icon?: string | null;
+  achievement_type?: string;
+  name?: string;
   description: string;
-  icon_name: string;
-  earned_at: string;
+  icon_name?: string;
+  earned_at?: string;
 }
 
 export interface RecommendationResponse {
-  exercise_id: string;
+  exercise_id: string | null;
   title: string;
   difficulty: string;
-  topic: string;
+  concept?: string;
+  roadmap_phase?: string;
+  topic?: string;
   reason: string;
 }
 

@@ -245,7 +245,7 @@ export const TopicLearningPage: React.FC = () => {
                       href={`https://www.youtube.com/results?search_query=${encodeURIComponent(video.search_query || topicData.name)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg transition shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-text-inverse text-xs font-semibold rounded-lg transition shadow-xs"
                     >
                       Search Video Tutorials <ExternalLink className="w-3.5 h-3.5" />
                     </a>
@@ -359,7 +359,7 @@ export const TopicLearningPage: React.FC = () => {
                     className={cn(
                       "px-2.5 py-1 text-xs font-semibold rounded-lg capitalize transition cursor-pointer",
                       selectedLang === lang
-                        ? "bg-accent text-white shadow-xs"
+                        ? "bg-accent text-text-inverse shadow-xs"
                         : "text-text-secondary hover:text-text-primary"
                     )}
                   >

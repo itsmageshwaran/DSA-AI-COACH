@@ -16,6 +16,7 @@ class AgentRunRequest(BaseModel):
     language: str = Field(default="python", description="Target programming language")
     session_id: str = Field(default="default_session", description="Session identifier")
     max_iterations: int = Field(default=5, ge=1, le=10, description="Max loop iteration safety boundary")
+    allowed_tools: list[str] | None = Field(default=None, description="Optional tool subset allowlist")
 
 
 class AgentRunResponse(BaseModel):
@@ -23,6 +24,10 @@ class AgentRunResponse(BaseModel):
 
     final_output: str
     iterations_used: int
+    total_tokens_used: int = 0
+    provider_supports_tools: bool = True
+    termination_reason: str | None = None
+    tool_trace: list[dict[str, Any]] = Field(default_factory=list)
     state: AgentState
 
 

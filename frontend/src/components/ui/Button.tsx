@@ -11,21 +11,21 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', isLoading, children, ...props }, ref) => {
     
-    const baseStyles = "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50"
+    const baseStyles = "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold transition-colors focus-ring cursor-pointer disabled:pointer-events-none disabled:opacity-50"
     
     const variants = {
-      primary: "bg-primary text-text-inverse hover:bg-primary-hover shadow-sm",
-      secondary: "bg-surface-muted text-text-primary hover:bg-surface-hover",
-      outline: "border border-border bg-surface text-text-primary hover:bg-surface-hover",
-      ghost: "text-text-primary hover:bg-surface-hover hover:text-text-primary",
-      danger: "bg-error text-text-inverse hover:bg-error/90 shadow-sm",
+      primary: "bg-primary text-text-inverse hover:bg-primary-hover shadow-2xs",
+      secondary: "bg-surface-muted text-text-primary border border-border hover:bg-surface-hover hover:border-border-hover",
+      outline: "border border-border bg-surface text-text-primary hover:bg-surface-hover hover:border-border-hover",
+      ghost: "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+      danger: "bg-error text-text-inverse hover:bg-error/90 shadow-2xs",
     }
     
     const sizes = {
-      sm: "h-8 px-3 text-xs",
+      sm: "h-9 px-3 text-xs",
       md: "h-10 px-4 py-2",
-      lg: "h-12 px-8 text-base",
-      icon: "h-10 w-10",
+      lg: "h-11 px-6 text-sm sm:text-base",
+      icon: "h-9 w-9",
     }
 
     return (

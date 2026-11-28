@@ -22,9 +22,11 @@ export function AchievementModal({ achievement, onClose }: AchievementModalProps
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300">
       <div className="bg-surface border border-border rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 slide-in-from-bottom-4 duration-500">
         <div className="p-8 flex flex-col items-center text-center relative">
-          <button 
+          <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-full text-text-muted hover:bg-surface-muted hover:text-text-primary transition-colors"
+            aria-label="Close achievement modal"
+            className="absolute top-4 right-4 p-2 rounded-lg text-text-muted hover:bg-surface-muted hover:text-text-primary transition-colors focus-ring cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -33,13 +35,12 @@ export function AchievementModal({ achievement, onClose }: AchievementModalProps
             Achievement Unlocked
           </div>
           
-          <div className="w-24 h-24 bg-accent/10 rounded-full flex items-center justify-center mb-6 relative">
-            {getIcon(achievement.icon_name)}
-            <div className="absolute inset-0 rounded-full border-2 border-accent/20 animate-ping opacity-20"></div>
+          <div className="w-20 h-20 bg-accent-subtle border border-accent-border rounded-2xl flex items-center justify-center mb-6">
+            {getIcon(achievement.icon_name || achievement.icon || 'trophy')}
           </div>
           
           <h2 className="text-2xl font-bold text-text-primary mb-2">
-            {achievement.name}
+            {achievement.name || achievement.title || 'Achievement'}
           </h2>
           
           <p className="text-text-secondary mb-8">

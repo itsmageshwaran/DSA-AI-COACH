@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dsa-ai-coach-config
+  namespace: dsa-ai-coach
+data:
+  DSA_ENVIRONMENT: "production"
+  DSA_LOG_LEVEL: "INFO"
+  DSA_AI_DEFAULT_PROVIDER: "nim"
+  DSA_NIM_BASE_URL: "https://integrate.api.nvidia.com/v1"
+  DSA_REDIS_URL: "redis://redis:6379/0"
+  DSA_MONGODB_URL: "mongodb://mongodb:27017"
+  DSA_MONGODB_DB_NAME: "dsa_ai_coach_analytics"
+  DSA_BILLING_MODE: "stripe_sandbox"
+  DSA_RATE_LIMIT_ENABLED: "true"
+  DSA_CORS_ORIGINS: "[\"https://app.example.com\"]"
+  DSA_ALLOWED_HOSTS: "[\"app.example.com\",\"localhost\",\"127.0.0.1\"]"

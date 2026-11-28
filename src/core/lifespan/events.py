@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from src.core.config.settings import settings
 from src.core.lifespan.uptime import set_start_time
 from src.core.logging.logger import configure_logging, logger
+from src.infrastructure.mongo.client import close_mongo, init_mongo
 from src.infrastructure.redis.connection import close_redis, init_redis
 from src.infrastructure.telemetry.tracer import init_telemetry, shutdown_telemetry
 from src.infrastructure.worker.queue import close_worker, init_worker
@@ -26,9 +27,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         app_name=settings.app_name,
     )
 
-    # Initialize Telemetry, Redis, and Worker Infrastructure
+    # Initialize Telemetry, Redis, MongoDB, and Worker Infrastructure
     init_telemetry(app)
     await init_redis()
+    await init_mongo()
     await init_worker()
 
     yield
@@ -36,6 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown Infrastructure Components
     logger.info("Application shutdown initiating")
     await close_worker()
+    await close_mongo()
     await close_redis()
     shutdown_telemetry()
     logger.info("Application shutdown complete")

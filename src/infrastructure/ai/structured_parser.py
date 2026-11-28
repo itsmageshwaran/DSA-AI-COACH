@@ -29,15 +29,15 @@ def extract_json_payload(raw_text: str) -> str:
     stripped = raw_text.strip()
 
     # If the response contains code fences, accept ONLY if there is exactly ONE code block
-    fences = FENCE_PATTERN.findall(stripped)
-    if len(fences) == 1:
-        extracted = fences[0].strip()
+    fence_matches = list(FENCE_PATTERN.finditer(stripped))
+    if len(fence_matches) == 1:
+        extracted = fence_matches[0].group(1).strip()
         if not extracted:
             raise StructuredOutputValidationError("Code block in model output was empty.", raw_output=raw_text)
         return extracted
-    elif len(fences) > 1:
+    elif len(fence_matches) > 1:
         raise StructuredOutputValidationError(
-            f"Ambiguous model output containing multiple ({len(fences)}) code fences.",
+            f"Ambiguous model output containing multiple ({len(fence_matches)}) code fences.",
             raw_output=raw_text,
         )
 

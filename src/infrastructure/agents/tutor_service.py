@@ -7,6 +7,7 @@ import json
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from loguru import logger
 from sqlalchemy import select
@@ -53,13 +54,15 @@ class TutorService:
 
             if existing_session:
                 if existing_session.user_id != user_id:
-                    raise PermissionError(f"Session {session_id} does not belong to user {user_id}")
+                    perm_err = f"Session {session_id} does not belong to user {user_id}"
+                    raise PermissionError(perm_err)
 
                 if not existing_session.expires_at.tzinfo:
                     existing_session.expires_at = existing_session.expires_at.replace(tzinfo=timezone.utc)
                 if existing_session.expires_at > datetime.now(timezone.utc):
                     return existing_session
-                raise PermissionError(f"Session {session_id} is expired.")
+                exp_err = f"Session {session_id} is expired."
+                raise PermissionError(exp_err)
 
         new_session = TutorSession(
             id=session_id or str(uuid.uuid4()),
@@ -73,45 +76,48 @@ class TutorService:
         await db_session.refresh(new_session)
         return new_session
 
+    async def append_message(self, session_id: str, role: str, content: str) -> None:
+        """Append a conversation turn to persisted tutor session history."""
+        await self._append_message(session_id, role, content)
+
     async def _append_message(self, session_id: str, role: str, content: str) -> None:
         """Append message turn to session history with concurrency lock and context bounds."""
         lock = self._get_lock(session_id)
-        async with lock:
-            async with AsyncSessionFactory() as db:
-                for attempt in range(3):
-                    try:
-                        stmt = select(TutorSession).where(TutorSession.id == session_id)
-                        result = await db.execute(stmt)
-                        tutor_session = result.scalars().first()
-                        if not tutor_session:
-                            return
+        async with lock, AsyncSessionFactory() as db:
+            for attempt in range(3):
+                try:
+                    stmt = select(TutorSession).where(TutorSession.id == session_id)
+                    result = await db.execute(stmt)
+                    tutor_session = result.scalars().first()
+                    if not tutor_session:
+                        return
 
-                        messages = json.loads(tutor_session.messages_json)
-                        messages.append({"role": role, "content": content})
+                    messages = json.loads(tutor_session.messages_json)
+                    messages.append({"role": role, "content": content})
 
-                        # Context window limit: retain last 20 turns
-                        if len(messages) > 20:
-                            messages = messages[-20:]
+                    # Context window limit: retain last 20 turns
+                    if len(messages) > 20:
+                        messages = messages[-20:]
 
-                        tutor_session.messages_json = json.dumps(messages)
-                        tutor_session.updated_at = datetime.now(timezone.utc)
-                        await db.commit()
-                        break
-                    except Exception as e:
-                        await db.rollback()
-                        if attempt == 2:
-                            logger.error(f"Failed to persist message in tutor session {session_id}: {e}")
-                            raise e
-                        await asyncio.sleep(0.1)
+                    tutor_session.messages_json = json.dumps(messages)
+                    tutor_session.updated_at = datetime.now(timezone.utc)
+                    await db.commit()
+                    break
+                except Exception as e:
+                    await db.rollback()
+                    if attempt == 2:
+                        logger.error(f"Failed to persist message in tutor session {session_id}: {e}")
+                        raise
+                    await asyncio.sleep(0.1)
 
     async def socratic_guide_stream(
         self,
         session_id: str,
         user_id: str,
         code: str,
-        execution_result: dict | None = None,
-        ast_analysis: dict | None = None,
-        context: dict | None = None,
+        execution_result: dict[str, Any] | None = None,
+        ast_analysis: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Socratic Guide Agent: Streams diagnostic counter-questions."""
         system_prompt = (
@@ -137,9 +143,9 @@ class TutorService:
         session_id: str,
         user_id: str,
         code: str,
-        execution_result: dict | None = None,
-        ast_analysis: dict | None = None,
-        context: dict | None = None,
+        execution_result: dict[str, Any] | None = None,
+        ast_analysis: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> tuple[SocraticCoachingOutput, list[SearchResult]]:
         """Generate strictly validated structured Socratic coaching output with hybrid RAG retrieval."""
         # 1. RAG Knowledge Retrieval
@@ -158,7 +164,11 @@ class TutorService:
             )
 
         # 2. Guardrails & Boundary Isolation
-        exec_str = json.dumps(execution_result.get("status") or execution_result.get("error") or "Tested") if execution_result else None
+        exec_str = (
+            json.dumps(execution_result.get("status") or execution_result.get("error") or "Tested")
+            if execution_result
+            else None
+        )
         system_base = (
             "You are the Socratic DSA Coach. Your mission is to guide the student toward discovering the solution "
             "themselves with minimal cognitive load and crystal clarity.\n\n"
@@ -225,18 +235,23 @@ class TutorService:
                     messages.append(
                         LLMMessage(
                             role="user",
-                            content="Your previous output was not valid JSON matching the required schema. "
-                            "Output ONLY the JSON object with 'observation', 'key_question', and 'hint' keys. No other text.",
+                            content=(
+                                "Your previous output was not valid JSON matching the required schema. "
+                                "Output ONLY the JSON object with 'observation', 'key_question', and 'hint' keys. "
+                                "No other text."
+                            ),
                         )
                     )
                 else:
                     # Do not fabricate a successful model response or persist fake coaching
+                    err_msg = f"Model failed to produce valid structured coaching output: {err}"
                     raise StructuredOutputValidationError(
-                        f"Model failed to produce valid structured coaching output: {err}",
+                        err_msg,
                         raw_output=raw_output,
                     ) from err
 
-        raise StructuredOutputValidationError("Failed to produce structured output.")
+        fail_msg = "Failed to produce structured output."
+        raise StructuredOutputValidationError(fail_msg)
 
     async def _stream_agent_response(
         self,
@@ -244,7 +259,7 @@ class TutorService:
         user_id: str,
         system_prompt: str,
         user_prompt: str,
-        context: dict | None = None,
+        context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream general agent text response tokens over streaming connection."""
         async with AsyncSessionFactory() as db:
@@ -277,8 +292,8 @@ class TutorService:
         session_id: str,
         user_id: str,
         code: str,
-        ast_analysis: dict | None = None,
-        context: dict | None = None,
+        ast_analysis: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Code Auditor Agent: Evaluates code structure and edge cases cleanly."""
         system_prompt = (
@@ -304,7 +319,7 @@ class TutorService:
         session_id: str,
         user_id: str,
         code: str,
-        context: dict | None = None,
+        context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Complexity Analyst Agent: Analyzes time/space complexity concisely."""
         system_prompt = (

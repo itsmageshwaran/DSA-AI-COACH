@@ -1,11 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Annotated
+from typing import Annotated, Any
 
 from src.modules.auth.dependencies import get_current_user
 from src.domain.auth.models import User
 from src.infrastructure.database.session import get_async_session
 from src.infrastructure.database.unit_of_work import UnitOfWork
+from src.infrastructure.worker.scheduler import (
+    generate_user_learning_summary,
+    get_user_revision_digest,
+)
 from src.modules.learning_intelligence.schemas import (
     ReviewRequest,
     ReviewResponse,
@@ -38,7 +42,7 @@ async def review_concept(
                 ease_factor=state.ease_factor,
             )
         except ValueError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.get("/reviews/due", response_model=list[ConceptReviewStateResponse])
@@ -76,3 +80,23 @@ async def get_skill_mastery(
         if not mastery:
             raise HTTPException(status_code=404, detail="Skill mastery not found")
         return SkillMasteryResponse.model_validate(mastery, from_attributes=True)
+
+
+@router.get("/revisions/summary", status_code=status.HTTP_200_OK)
+async def get_revision_summary(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    tz: str = Query(default="UTC", max_length=64),
+) -> dict[str, Any]:
+    """Return due concept revisions and scheduled learning summaries for the current user."""
+    return await get_user_revision_digest(session=session, user_id=current_user.id, tz_name=tz)
+
+
+@router.post("/revisions/schedule-now", status_code=status.HTTP_200_OK)
+async def trigger_user_revision_summary(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    tz: str = Query(default="UTC", max_length=64),
+) -> dict[str, Any]:
+    """Idempotently generate today's revision summary for the current user in their timezone."""
+    return await generate_user_learning_summary(session=session, user_id=current_user.id, tz_name=tz)
