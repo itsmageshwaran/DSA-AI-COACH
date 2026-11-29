@@ -3,7 +3,7 @@ from sqlalchemy import select
 from datetime import datetime, timezone
 
 from src.infrastructure.database.unit_of_work import UnitOfWork
-from src.infrastructure.database.base import Base
+from src.infrastructure.database.models import Base
 from src.infrastructure.database.engine import engine
 from src.domain.learning.models import Progress, Lesson, Concept, Exercise, Submission, LearningPath, Course, Module
 from src.modules.learning.service import update_progress
