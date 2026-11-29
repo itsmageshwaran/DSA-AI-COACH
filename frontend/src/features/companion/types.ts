@@ -1,0 +1,26 @@
+export type CompanionState = 
+  | 'idle' 
+  | 'greeting' 
+  | 'thinking' 
+  | 'explaining' 
+  | 'celebrating' 
+  | 'unavailable';
+
+export interface CompanionPose {
+  bodyScaleX: number;
+  bodyScaleY: number;
+  bodyOffsetY: number;
+  rotation: number;
+  leftEyeOpen: number;  // 0 (closed) to 1 (wide open)
+  rightEyeOpen: number; // 0 to 1
+  pupilOffsetX: number; // -1 to 1
+  pupilOffsetY: number; // -1 to 1
+  mouthShape: 'smile' | 'wide-smile' | 'open-o' | 'speaking-open' | 'concerned' | 'confused';
+  mouthOpen: number;    // 0 to 1
+  leftArmAngle: number; // degrees
+  rightArmAngle: number;
+  leftHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'scratch';
+  rightHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'chin';
+  leftLegOffsetY: number;
+  rightLegOffsetY: number;
+}

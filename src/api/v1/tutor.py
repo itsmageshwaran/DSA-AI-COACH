@@ -247,6 +247,8 @@ async def get_ws_user(token: str, session: Any) -> User | None:
     """Authenticate WebSocket connection via Bearer token query parameter."""
     try:
         payload = decode_token(token)
+        if payload.get("type") != "access":
+            return None
         user_id = payload.get("sub")
         if not user_id:
             return None
