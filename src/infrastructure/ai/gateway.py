@@ -92,20 +92,11 @@ class AIGateway:
             if found_provider is not None:
                 provider = found_provider
             else:
-                # Live provider failover only; never silently substitute mock in normal application mode
-                fallback_names = [
-                    name
-                    for name in ["nim", "openai"]
-                    if name in self._providers and name != target_provider_name.lower()
-                ]
-                if fallback_names:
-                    provider = self._providers[fallback_names[0]]
-                else:
-                    msg = (
-                        f"AI provider '{target_provider_name}' is unavailable. "
-                        "Mock substitution is disabled in normal application mode."
-                    )
-                    raise ServiceUnavailableException(msg)
+                msg = (
+                    f"AI provider '{target_provider_name}' is unavailable. "
+                    "Mock substitution is disabled in normal application mode."
+                )
+                raise ServiceUnavailableException(msg)
 
         final_model = target_model or provider.supported_models[0]
         return provider, final_model
