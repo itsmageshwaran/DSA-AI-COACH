@@ -41,6 +41,9 @@ import { PostSubmissionModal } from '../components/ui/PostSubmissionModal';
 import { StateBanner } from '../components/ui/StateBanner';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useTheme } from '../features/theme/ThemeContext';
+import { AnimatedCompanion } from '../features/companion';
+import type { CompanionState } from '../features/companion';
+import type { SocraticCoachingData } from '../features/auth/useTutorWebSocket';
 import { cn } from '../lib/utils';
 
 type RightTab = 'tests' | 'coach' | 'hints';
@@ -245,6 +248,36 @@ export function ProblemWorkspacePage() {
         : messages.length > 1
           ? 'speaking'
           : 'idle';
+
+  // Extract latest validated structured coaching data for Miss Minutes companion
+  const latestStructuredCoaching: SocraticCoachingData | null = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].structured) {
+        return messages[i].structured!;
+      }
+    }
+    return null;
+  }, [messages]);
+
+  // Determine signature Miss Minutes companion state
+  const companionState: CompanionState = useMemo(() => {
+    if (wsStatus === 'error') {
+      return 'unavailable';
+    }
+    if (isStreaming || isExecuting) {
+      return 'thinking';
+    }
+    if (executionPassed || submissionResult?.status === 'accepted') {
+      return 'celebrating';
+    }
+    if (latestStructuredCoaching || (executionResult && !executionPassed)) {
+      return 'explaining';
+    }
+    if (messages.length === 1 && messages[0].sender === 'ai') {
+      return 'greeting';
+    }
+    return 'idle';
+  }, [wsStatus, isStreaming, isExecuting, executionPassed, submissionResult, executionResult, latestStructuredCoaching, messages]);
 
   useEffect(() => {
     if (rightTab === 'coach' || mobileSection === 'coach') {
@@ -1367,6 +1400,18 @@ export function ProblemWorkspacePage() {
         <PostSubmissionModal
           submissionResult={submissionResult}
           onClose={() => setSubmissionResult(null)}
+        />
+      )}
+
+      {/* Signature Miss Minutes Interactive Learning Companion */}
+      {problem && (
+        <AnimatedCompanion
+          state={companionState}
+          latestCoaching={latestStructuredCoaching}
+          problemTitle={problem.title}
+          onOpenCoach={() => {
+            selectRightOrMobile('coach');
+          }}
         />
       )}
     </div>

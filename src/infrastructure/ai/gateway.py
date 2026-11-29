@@ -80,17 +80,31 @@ class AIGateway:
                 target_provider_name = task_provider_name
                 target_model = task_model
 
-        provider = self._providers.get(target_provider_name.lower())
-        if not provider:
-            # Fallback
+        provider: BaseLLMProvider
+        if target_provider_name.lower() == "mock":
             if "mock" in self._providers:
                 provider = self._providers["mock"]
             else:
-                fallback_names = [name for name in ["nim", "openai"] if name in self._providers]
+                msg = "Mock AI provider is not available in production."
+                raise ServiceUnavailableException(msg)
+        else:
+            found_provider = self._providers.get(target_provider_name.lower())
+            if found_provider is not None:
+                provider = found_provider
+            else:
+                # Live provider failover only; never silently substitute mock in normal application mode
+                fallback_names = [
+                    name
+                    for name in ["nim", "openai"]
+                    if name in self._providers and name != target_provider_name.lower()
+                ]
                 if fallback_names:
                     provider = self._providers[fallback_names[0]]
                 else:
-                    msg = "No AI providers available in production."
+                    msg = (
+                        f"AI provider '{target_provider_name}' is unavailable. "
+                        "Mock substitution is disabled in normal application mode."
+                    )
                     raise ServiceUnavailableException(msg)
 
         final_model = target_model or provider.supported_models[0]
