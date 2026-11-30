@@ -35,9 +35,10 @@ export interface LastProblemSnapshot {
   concept?: string;
 }
 
-function readLastProblem(): LastProblemSnapshot | null {
+function readLastProblem(userId?: string): LastProblemSnapshot | null {
+  if (!userId) return null;
   try {
-    const raw = localStorage.getItem('dsa_last_problem');
+    const raw = localStorage.getItem(`dsa_last_problem_${userId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<LastProblemSnapshot>;
     if (parsed?.id && parsed?.title) {
@@ -54,9 +55,13 @@ export function DashboardLayout() {
   const [headerQuery, setHeaderQuery] = useState('');
   const [planTier, setPlanTier] = useState<string | null>(null);
   const [dueRevisionCount, setDueRevisionCount] = useState<number>(0);
-  const [lastProblem, setLastProblem] = useState<LastProblemSnapshot | null>(() => readLastProblem());
   const { user, logout } = useAuth();
+  const [lastProblem, setLastProblem] = useState<LastProblemSnapshot | null>(() => readLastProblem(user?.id));
   const navigate = useNavigate();
+
+  useEffect(() => {
+    setLastProblem(readLastProblem(user?.id));
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -78,7 +83,7 @@ export function DashboardLayout() {
       })
       .catch(() => {});
 
-    const refreshSessionSnapshot = () => setLastProblem(readLastProblem());
+    const refreshSessionSnapshot = () => setLastProblem(readLastProblem(user?.id));
     window.addEventListener('storage', refreshSessionSnapshot);
     window.addEventListener('dsa-last-problem-updated', refreshSessionSnapshot);
     return () => {
@@ -86,7 +91,7 @@ export function DashboardLayout() {
       window.removeEventListener('storage', refreshSessionSnapshot);
       window.removeEventListener('dsa-last-problem-updated', refreshSessionSnapshot);
     };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

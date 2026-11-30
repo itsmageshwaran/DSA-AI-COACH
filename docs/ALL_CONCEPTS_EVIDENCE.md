@@ -4,7 +4,7 @@
 > **Student:** Mageshwaran T (Squad 83, SRM University AP)  
 > **Growth Coach:** Nikhila V  
 > **Source Catalogue:** Google Spreadsheet `Concept map — Mageshwaran T` (`https://docs.google.com/spreadsheets/d/1VrrzZLAgDOoktUcZotMMKkrU_buH_MNq9S4UQjUuRhU/edit`), Tab: `Concept list` (`gid=2`)  
-> **Verification Date:** 29 November 2026  
+> **Verification Date:** 30 November 2026  
 > **Active Delivery Branch:** `integrate/full-stack-delivery` (Pull Request #3)  
 
 ---
@@ -20,6 +20,13 @@ This document provides definitive, reproducible evidence for **all 63 concepts**
 - **NoSQL (Mongo)** (5 concepts)
 - **SQL (Postgres)** (7 concepts)
 - **System & Integration** (6 concepts)
+
+### Catalogue Status Summary (63 Concepts)
+- **`VERIFIED`**: **55** (formally tested via executed automated suites, live local Redis/MongoDB/ARQ/FastAPI/Vite E2E runtime, and DB-backed Prisma Client execution)
+- **`PARTIAL`**: **7** (#1 LLM API integration, #6 RAG embeddings, #17 Backend deployment, #27 Containerization with Docker, #35 Frontend deployment, #58 3rd-party API integration, #60 Payment gateway integration)
+- **`IMPLEMENTED-BUT-UNVERIFIED`**: **1** (#13 OAuth / 3rd-party login)
+- **`BLOCKED`**: **0** (all 63 concepts have working local implementations/tests; external live providers blocked on credentials/entitlements are tracked under `PARTIAL` / `IMPLEMENTED-BUT-UNVERIFIED`)
+- **`MISSING`**: **0**
 
 ### Strict Honest Status Classifications:
 - **`VERIFIED`**: Formally tested and passing through executed automated test suites (`pytest`, `oxlint`, `tsc -b`, `node --test`), or active local background daemon services (Redis, SQLite, MongoDB in-memory harness).
@@ -87,7 +94,7 @@ This document provides definitive, reproducible evidence for **all 63 concepts**
 | 51 | **Filtering, ordering, grouping** | SQL (Postgres) | Advanced SQL query execution using SQLAlchemy: multi-column `WHERE` filters, `ORDER BY` sorting, and `GROUP BY` aggregations | `src/api/v1/exercises.py#L77-L160`; `src/modules/learning/service.py` | **VERIFIED** | `tests/test_sql_queries_and_filters.py` (6 passed) | Query `GET /api/v1/exercises/summary/by-concept`: verify `GROUP BY Concept.id, Concept.name` with `func.count()` breakdown | None |
 | 52 | **Indexing for query performance (SQL)** | SQL (Postgres) | Single-column and compound B-tree indexes defined on high-cardinality foreign keys, search predicates, and unique constraints | `src/domain/learning/models.py#L30-L240`; `src/domain/auth/models.py`; `prisma/schema.prisma` | **VERIFIED** | `tests/test_sql_queries_and_filters.py`; `tests/test_prisma_schema.py` | Inspect `ix_submissions_user_exercise` and `idx_exercises_difficulty`: explain B-tree lookup acceleration on filtered queries | None |
 | 53 | **Normalization basics** | SQL (Postgres) | Third Normal Form (3NF) relational database design eliminating redundancy across `users`, `roles`, `courses`, `modules`, `lessons`, `exercises` | `src/domain/learning/models.py`; `src/domain/auth/models.py`; `alembic/versions/` | **VERIFIED** | Database architecture review; `tests/test_database.py` (6 passed) | Walk through ER diagram: explain why `roles` is separated from `users` and `modules` from `lessons` to prevent update anomalies | None |
-| 54 | **ORM usage (Prisma/Sequelize)** | SQL (Postgres) | Bounded Prisma ORM integration: `prisma/schema.prisma` mapping complete 12-model relational schema with PK/FK relations, performance indexes, and validation suite | `prisma/schema.prisma#L1-L225`; `prisma/verify_prisma_schema.cjs`; `tests/test_prisma_schema.py` | **VERIFIED** | `node prisma/verify_prisma_schema.cjs` (All 13 models & 11 relations PASS); `pytest tests/test_prisma_schema.py` (2 passed) | Run `node prisma/verify_prisma_schema.cjs`: demonstrate Prisma schema compilation, model validation, and relational foreign key mapping | None |
+| 54 | **ORM usage (Prisma/Sequelize)** | SQL (Postgres) | Bounded Prisma ORM integration: `prisma/schema.prisma` (Postgres) + `prisma/schema.sqlite.prisma` executing real DB-backed `$transaction`, `include`, `groupBy`, `update`, and cascade `delete` via generated `PrismaClient` | `prisma/schema.prisma#L1-L231`; `prisma/schema.sqlite.prisma`; `prisma/verify_prisma_client.cjs`; `tests/test_prisma_schema.py` | **VERIFIED** | `node prisma/verify_prisma_schema.cjs` (13 models & 11 FKs); `node prisma/verify_prisma_client.cjs` (live generated `PrismaClient` DB CRUD/joins/cascade PASS); `pytest tests/test_prisma_schema.py` (2 passed) | Run `node prisma/verify_prisma_client.cjs`: demonstrate `prisma generate`, `db push`, and generated `PrismaClient` relational queries against isolated SQLite | None |
 | 55 | **Relational schema design with PK/FK** | SQL (Postgres) | Relational integrity with explicit primary keys (`UUID`), foreign keys (`ForeignKey`), cascading rules, and bidirectional ORM relationships | `src/domain/learning/models.py#L40-L230`; `src/domain/auth/models.py` | **VERIFIED** | `tests/test_database.py`; `tests/test_prisma_schema.py` | Delete or cascade related entities: show foreign key constraints preventing orphan records across `modules` and `lessons` | None |
 | 56 | **SQL JOINs** | SQL (Postgres) | Multi-table relational queries using `.outerjoin()` to preserve orphan records and `.join()` for strict relational matching | `src/api/v1/exercises.py#L77-L110`; `tests/test_sql_queries_and_filters.py` | **VERIFIED** | `tests/test_sql_queries_and_filters.py` (6 passed) | Inspect `select(Exercise).outerjoin(Lesson).outerjoin(Concept)`: explain why outer join prevents dropping exercises without assigned concepts | None |
 | 57 | **Transactions** | SQL (Postgres) | Unit of Work (UoW) transaction management ensuring ACID atomicity with automatic rollback on failure and explicit commit | `src/infrastructure/database/unit_of_work.py#L12-L65`; `tests/test_unit_of_work.py` | **VERIFIED** | `tests/test_unit_of_work.py` (4 passed); `tests/test_verification_integrity.py` (11 passed) | Run transaction rollback test: inject error mid-operation, verify zero records committed to database | None |
@@ -106,14 +113,14 @@ The coach-assigned weekly schedule from Tab 2 (`Concepts`, `gid=0`) is strictly 
 
 ```markdown
 - Week 1 (17 Nov to 21 Nov):
-  1. RAG — embeddings & vector retrieval | AI App Eng | Type: Explain | Status: built
+  1. RAG — embeddings & vector retrieval | AI App Eng | Type: Explain | Status: built (hybrid BM25 + 128d hash verified; 1536d learned embeddings require OPENAI_API_KEY)
   2. Token & cost monitoring | AI App Eng | Type: Explain | Status: built
   3. Prompt injection awareness & defenses | AI App Eng | Type: Explain | Status: built
-  4. Streaming responses | AI App Eng | Type: Explain | Status: built
+  4. Streaming responses | AI App Eng | Type: Explain | Status: planned (gateway/WS resilience verified; live LLM streaming blocked on NIM 403 / unset OPENAI_API_KEY)
   5. Prompt engineering | AI App Eng | Type: Explain | Status: built
-  6. LLM API integration | AI App Eng | Type: Explain | Status: built
+  6. LLM API integration | AI App Eng | Type: Explain | Status: planned (NIM `/models` 200 OK; `/chat/completions` 403 Authorization failed)
   7. WebSocket / real-time communication | System & Integration | Type: Explain | Status: built
-  8. Containerization with Docker | Engineering Practices | Type: Explain | Status: built
+  8. Containerization with Docker | Engineering Practices | Type: Explain | Status: planned (CI image builds pass; local Docker Desktop daemon not running)
   9. Caching with Redis | System & Integration | Type: Explain | Status: built
   10. Structured outputs | AI App Eng | Type: Build | Status: built
 
@@ -125,7 +132,7 @@ The coach-assigned weekly schedule from Tab 2 (`Concepts`, `gid=0`) is strictly 
   15. Role-based authorization checks | Auth & Security | Type: Explain | Status: built
   16. Responsive layout & styling competence | Frontend | Type: Explain | Status: built
   17. JWT issuance & verification | Auth & Security | Type: Explain | Status: built
-  18. Backend deployment | Backend & System Design | Type: Explain | Status: built
+  18. Backend deployment | Backend & System Design | Type: Explain | Status: planned (CI image & probes pass; no hosted server deployed)
   19. Loading & error UI states | Frontend | Type: Explain | Status: built
   20. Request body validation | Backend & System Design | Type: Explain | Status: built
 
@@ -133,7 +140,7 @@ The coach-assigned weekly schedule from Tab 2 (`Concepts`, `gid=0`) is strictly 
   21. SQL JOINs | SQL (Postgres) | Type: Explain | Status: built
   22. System design basics: Frontend, backend, DB and other systems integration | Backend & System Design | Type: Explain | Status: built
   23. Input sanitization & injection awareness | Auth & Security | Type: Explain | Status: built
-  24. Frontend deployment | Frontend | Type: Explain | Status: built
+  24. Frontend deployment | Frontend | Type: Explain | Status: planned (Vite & Nginx image builds pass; no live hosted CDN URL)
   25. Async data fetching from API | Frontend | Type: Explain | Status: built
   26. State management with useState | Frontend | Type: Explain | Status: built
   27. Password hashing | Auth & Security | Type: Explain | Status: built

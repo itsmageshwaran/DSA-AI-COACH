@@ -41,6 +41,7 @@ import { PostSubmissionModal } from '../components/ui/PostSubmissionModal';
 import { StateBanner } from '../components/ui/StateBanner';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useTheme } from '../features/theme/ThemeContext';
+import { useAuth } from '../features/auth/AuthContext';
 import { AnimatedCompanion } from '../features/companion';
 import type { CompanionState } from '../features/companion';
 import type { SocraticCoachingData } from '../features/auth/useTutorWebSocket';
@@ -88,8 +89,10 @@ export function ProblemWorkspacePage() {
   const { problemId } = useParams<{ problemId: string }>();
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
+  const { user } = useAuth();
 
-  const draftKey = problemId ? `dsa_draft_${problemId}` : null;
+  const draftKey = problemId && user?.id ? `dsa_draft_${user.id}_${problemId}` : null;
+  const lastProblemKey = user?.id ? `dsa_last_problem_${user.id}` : null;
 
   const [rightTab, setRightTab] = useState<RightTab>('tests');
   const [mobileSection, setMobileSection] = useState<MobileSection>('problem');
@@ -146,11 +149,13 @@ export function ProblemWorkspacePage() {
       }
 
       try {
-        localStorage.setItem(
-          'dsa_last_problem',
-          JSON.stringify({ id: data.id, title: data.title, concept: data.concept_name })
-        );
-        window.dispatchEvent(new Event('dsa-last-problem-updated'));
+        if (lastProblemKey) {
+          localStorage.setItem(
+            lastProblemKey,
+            JSON.stringify({ id: data.id, title: data.title, concept: data.concept_name })
+          );
+          window.dispatchEvent(new Event('dsa-last-problem-updated'));
+        }
       } catch {
         // Ignore storage errors cleanly
       }
@@ -159,7 +164,7 @@ export function ProblemWorkspacePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [problemId, draftKey]);
+  }, [problemId, draftKey, lastProblemKey]);
 
   useEffect(() => {
     loadProblem();
