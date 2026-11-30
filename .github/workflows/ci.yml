@@ -61,8 +61,10 @@ jobs:
 
   miss-minutes-browser:
     name: Miss Minutes Browser Interaction Gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      PLAYWRIGHT_MODULE_PATH: ${{ runner.temp }}/miss-minutes-browser/node_modules/playwright
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,9 +75,8 @@ jobs:
       - name: Install frontend and pinned browser runner
         run: |
           npm --prefix frontend ci
-          npm --prefix frontend install --no-save --package-lock=false playwright@1.60.0
-          cd frontend
-          npx playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/miss-minutes-browser" --no-save --package-lock=false playwright@1.60.0
+          node "$PLAYWRIGHT_MODULE_PATH/cli.js" install --with-deps chromium
       - name: Build browser verification entry
         run: node frontend/tests/build-miss-minutes-browser.mjs
       - name: Verify desktop and mobile lesson interactions

@@ -103,7 +103,7 @@ async def generate_user_learning_summary(
     reviews_completed = int((await session.execute(reviews_count_stmt)).scalar() or 0)
 
     if due_concepts:
-        names_preview = ", ".join(c["concept_name"] for c in due_concepts[:3])
+        names_preview = ", ".join(concept_name for _, concept_name in due_rows[:3])
         summary_text = (
             f"{len(due_concepts)} concept revision(s) due ({names_preview}). "
             f"Completed {reviews_completed} spaced-repetition review(s) in the last 24h."
