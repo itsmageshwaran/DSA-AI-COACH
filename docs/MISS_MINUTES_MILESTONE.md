@@ -51,7 +51,7 @@ The browser runner needs Playwright (or `PLAYWRIGHT_MODULE_PATH`) and an install
 
 ## CI and remaining acceptance work
 
-The workflow now runs the 14 tutor boundary tests, three algorithm/pose tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
+The workflow pins the browser job to Ubuntu 24.04 and installs Playwright separately from the locked application dependencies. Revision digest labels use typed query rows so the newer CI Mypy release can verify their string types. The workflow now runs the 14 tutor boundary tests, three algorithm/pose tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
 
 1. Sync the original local checkout with the GitHub update after reviewing any local changes. The original local directory was not overwritten. The current GitHub commit and its CI checks are the authoritative remote delivery evidence.
 2. Verify authorized live inference and successful live hint/review/explanation requests with real credentials. Unavailability is already supported and tested.
@@ -91,3 +91,5 @@ The delivery package includes a SHA-256 manifest and a patch against the inspect
 - `docs/MISS_MINUTES_MILESTONE.md`
 
 - `.github/workflows/ci.yml`
+
+- `src/infrastructure/worker/scheduler.py` (CI type compatibility; summary behavior preserved)
