@@ -46,15 +46,18 @@ export function validateCoachingData(value: unknown, sources: unknown = []): Soc
   return { ...result, sources };
 }
 
-export function useTutorWebSocket(problemId: string) {
+export function useTutorWebSocket(problemId: string, ownerId?: string) {
   const token = localStorage.getItem('access_token');
+  const sessionKey = ownerId ? `tutor_session_${ownerId}_${problemId}` : `tutor_session_${problemId}`;
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('disconnected');
   const [isStreaming, setIsStreaming] = useState(false);
   const [sessionId, setSessionId] = useState<string>(() => {
-    return localStorage.getItem(`tutor_session_${problemId}`) || `sess_${problemId}_${Date.now()}`;
+    return localStorage.getItem(sessionKey) || crypto.randomUUID();
   });
   const [restoredCount, setRestoredCount] = useState(0);
+  const [coachError, setCoachError] = useState<string | null>(null);
+  const activityRef = useRef(0);
 
   const wsRef = useRef<WebSocket | null>(null);
   const currentAiMessageRef = useRef<string>('');
@@ -78,17 +81,23 @@ export function useTutorWebSocket(problemId: string) {
   useEffect(() => {
     let active = true;
     setRestoredCount(0);
-    const savedId = localStorage.getItem(`tutor_session_${problemId}`);
+    setCoachError(null);
+    const activity = ++activityRef.current;
+    finishRequest();
+    setMessages([]);
+    const savedId = localStorage.getItem(sessionKey);
+    setSessionId(savedId || crypto.randomUUID());
     if (savedId) {
       setSessionId(savedId);
     }
     if (!token || !problemId || problemId === 'unknown') return;
 
-    platformApi.getLatestTutorSession(problemId).then((res) => {
-      if (!active || !res) return;
+    const historyAbort = new AbortController();
+    platformApi.getLatestTutorSession(problemId, historyAbort.signal).then((res) => {
+      if (!active || !res || activityRef.current !== activity) return;
       if (res.session_id) {
         setSessionId(res.session_id);
-        localStorage.setItem(`tutor_session_${problemId}`, res.session_id);
+        localStorage.setItem(sessionKey, res.session_id);
       }
       if (Array.isArray(res.messages) && res.messages.length > 0) {
         const restored: Message[] = res.messages.map((m: { role: string; content: string }, idx: number) => ({
@@ -103,10 +112,13 @@ export function useTutorWebSocket(problemId: string) {
 
     return () => {
       active = false;
+      historyAbort.abort();
     };
-  }, [problemId, token]);
+  }, [problemId, token, sessionKey, finishRequest]);
 
   const connect = useCallback(() => {
+    if (wsRef.current) { const previous = wsRef.current; wsRef.current = null; previous.close(); }
+    finishRequest();
     if (!token) {
       setStatus('disconnected');
       return;
@@ -138,6 +150,7 @@ export function useTutorWebSocket(problemId: string) {
 
         if (data.error && data.event !== 'structured_coaching_error') {
           finishRequest();
+          setCoachError('AI coaching is unavailable.');
           const extra = data.code === 'RATE_LIMIT_EXCEEDED' && data.retry_after
             ? ` (Retry after ${data.retry_after}s)`
             : '';
@@ -160,6 +173,7 @@ export function useTutorWebSocket(problemId: string) {
 
         if (data.event === 'structured_coaching_error') {
           finishRequest();
+          setCoachError('AI coaching is unavailable.');
           setMessages(prev => [...prev, {
             id: Date.now().toString(),
             sender: 'ai',
@@ -177,7 +191,7 @@ export function useTutorWebSocket(problemId: string) {
           const agentData: AgentCoachingData = data.data;
           if (data.session_id) {
             setSessionId(data.session_id);
-            localStorage.setItem(`tutor_session_${problemId}`, data.session_id);
+            localStorage.setItem(sessionKey, data.session_id);
           }
           setMessages(prev => {
             const next = [...prev];
@@ -191,6 +205,7 @@ export function useTutorWebSocket(problemId: string) {
           });
           finishRequest();
         } else if (data.event === 'structured_coaching') {
+          setCoachError(null);
           const structuredData = validateCoachingData(data.data, data.sources ?? []);
           const fallbackText = `**Observation**: ${structuredData.observation}\n\n**Key Question**: ${structuredData.key_question}\n\n**Hint**: ${structuredData.hint}`;
 
@@ -213,6 +228,7 @@ export function useTutorWebSocket(problemId: string) {
           });
           finishRequest();
         } else if (data.event === 'token') {
+          setCoachError(null);
           if (typeof data.chunk !== 'string') throw new Error('Invalid token');
           currentAiMessageRef.current += data.chunk;
           const updatedText = currentAiMessageRef.current;
@@ -242,6 +258,7 @@ export function useTutorWebSocket(problemId: string) {
         }
       } catch {
         finishRequest();
+        setCoachError('AI feedback is unavailable.');
         addNotice('The coach returned invalid feedback. Please try again.');
       }
     };
@@ -259,7 +276,7 @@ export function useTutorWebSocket(problemId: string) {
       setStatus('error');
       finishRequest();
     };
-  }, [token, problemId, finishRequest, addNotice]);
+  }, [token, sessionKey, finishRequest, addNotice]);
 
   const disconnect = useCallback(() => {
     if (wsRef.current) {
@@ -279,12 +296,15 @@ export function useTutorWebSocket(problemId: string) {
 
   const sendMessage = useCallback((action: string, payload: Record<string, unknown>) => {
     if (pendingRef.current) return;
+    activityRef.current++;
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      localStorage.setItem(`tutor_session_${problemId}`, sessionId);
+      localStorage.setItem(sessionKey, sessionId);
       try {
         wsRef.current.send(JSON.stringify({
           action,
           session_id: sessionId,
+          require_live: true,
+          exercise_id: problemId === 'unknown' ? undefined : problemId,
           ...payload,
         }));
         pendingRef.current = true;
@@ -303,7 +323,7 @@ export function useTutorWebSocket(problemId: string) {
       finishRequest();
       addNotice('The coach is disconnected. Reopen this problem to reconnect.');
     }
-  }, [problemId, sessionId, finishRequest, addNotice, disconnect]);
+  }, [problemId, sessionId, sessionKey, finishRequest, addNotice, disconnect]);
 
   const requestReview = useCallback((code: string, context?: any, difficulty?: string, concept?: string, promptText?: string) => {
     if (pendingRef.current) return;
@@ -316,14 +336,16 @@ export function useTutorWebSocket(problemId: string) {
 
     sendMessage('code_auditor', {
       code,
-      execution_result: context?.executionResult ?? context,
+      execution_result: context && Object.prototype.hasOwnProperty.call(context, 'executionResult')
+        ? context.executionResult ?? undefined
+        : context,
       ast_analysis: context?.astAnalysis,
       difficulty,
       concept,
     });
   }, [pendingRef, sendMessage]);
 
-  const askAction = useCallback((action: string, code: string, label: string, executionResult?: any, astAnalysis?: any, difficulty?: string, concept?: string) => {
+  const askAction = useCallback((action: string, code: string, label: string, executionResult?: any, astAnalysis?: any, difficulty?: string, concept?: string, learningContext?: unknown) => {
     if (pendingRef.current) return;
     setMessages(prev => [...prev, {
       id: Date.now().toString(),
@@ -339,6 +361,7 @@ export function useTutorWebSocket(problemId: string) {
       difficulty,
       concept,
       structured: isStructured,
+      learning_context: learningContext,
     });
   }, [pendingRef, sendMessage]);
 
@@ -348,6 +371,7 @@ export function useTutorWebSocket(problemId: string) {
     isStreaming,
     sessionId,
     restoredCount,
+    coachError,
     reconnect: connect,
     requestReview,
     askAction,

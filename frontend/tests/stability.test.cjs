@@ -10,6 +10,8 @@ const { randomUUID } = require('node:crypto');
 function harness() {
   const slots = [], effects = [], timers = new Map(), sockets = [];
   let cursor = 0, timerId = 0, token = 'access token', problemId = 'first';
+  const storage = new Map();
+  let latest = Promise.resolve(null);
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const react = {
     useState(initial) {
@@ -49,17 +51,17 @@ function harness() {
   }).outputText;
   vm.runInNewContext(code, {
     exports: module.exports,
-    require: name => name === 'react' ? react : { WS_BASE: 'ws://test/ws', platformApi: { getLatestTutorSession: () => Promise.resolve(null) } },
-    localStorage: { getItem: () => token, setItem: () => {} }, WebSocket: Socket,
-    crypto: { randomUUID }, console,
+    require: name => name === 'react' ? react : { WS_BASE: 'ws://test/ws', platformApi: { getLatestTutorSession: () => latest } },
+    localStorage: { getItem: key => key === 'access_token' ? token : storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, WebSocket: Socket,
+    crypto: { randomUUID }, console, AbortController,
     setTimeout: fn => { timers.set(++timerId, fn); return timerId; },
     clearTimeout: id => timers.delete(id),
   });
   return {
-    sockets, timers, validate: module.exports.validateCoachingData,
-    render(id = problemId) {
+    sockets, timers, storage, setLatest: value => { latest = value; }, validate: module.exports.validateCoachingData,
+    render(id = problemId, ownerId = 'student-1') {
       problemId = id; cursor = 0;
-      const result = module.exports.useTutorWebSocket(id);
+      const result = module.exports.useTutorWebSocket(id, ownerId);
       while (effects.length) effects.shift()();
       return result;
     },
@@ -164,4 +166,43 @@ test('missing access token does not create a socket', () => {
   const h = harness(); h.setToken(null); h.render();
   assert.equal(h.sockets.length, 0);
   assert.equal(h.render().status, 'disconnected');
+});
+
+
+test('switching accounts closes the old socket and creates an isolated saved session', () => {
+  const h = harness(); h.render('first', 'alice'); h.sockets[0].open();
+  h.render('first', 'alice').requestReview('alice code');
+  const firstSession = h.sockets[0].sent[0].session_id;
+  assert.equal(h.storage.get('tutor_session_alice_first'), firstSession);
+  h.render('first', 'bob'); h.sockets[1].open();
+  h.render('first', 'bob').requestReview('bob code');
+  assert.equal(h.sockets[0].readyState, 3);
+  assert.notEqual(h.sockets[1].sent[0].session_id, firstSession);
+  assert.equal(h.storage.get('tutor_session_bob_first'), h.sockets[1].sent[0].session_id);
+  h.sockets[0].emit({ message: 'stale Alice feedback' });
+  assert.equal(h.render('first', 'bob').messages.some(m => m.text.includes('Alice')), false);
+  h.unmount();
+});
+
+test('late session-history restoration cannot overwrite a new coaching request', async () => {
+  const h = harness(); let resolve;
+  h.setLatest(new Promise(done => { resolve = done; }));
+  h.render(); h.sockets[0].open();
+  h.render().askAction('socratic_guide', 'pass', 'New question');
+  resolve({ session_id: 'old-history', messages: [{ role: 'assistant', content: 'Stale history' }] });
+  await Promise.resolve(); await Promise.resolve();
+  const result = h.render();
+  assert.equal(result.messages.some(m => m.text === 'New question'), true);
+  assert.equal(result.messages.some(m => m.text === 'Stale history'), false);
+  assert.notEqual(result.sessionId, 'old-history');
+  h.unmount();
+});
+
+
+test('review before any code run omits execution evidence instead of sending a wrapper as a result', () => {
+  const h = connected();
+  h.render().requestReview('pass', { executionResult: null });
+  assert.equal(h.sockets[0].sent[0].execution_result, undefined);
+  assert.equal(h.sockets[0].sent[0].require_live, true);
+  h.unmount();
 });

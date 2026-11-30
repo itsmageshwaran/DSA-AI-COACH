@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -47,6 +47,8 @@ import type { CompanionState } from '../features/companion';
 import type { SocraticCoachingData } from '../features/auth/useTutorWebSocket';
 import { cn } from '../lib/utils';
 
+const FruitLearningSession = lazy(() => import('../features/companion/FruitLearningSession').then(module => ({ default: module.FruitLearningSession })));
+
 type RightTab = 'tests' | 'coach' | 'hints';
 type MobileSection = 'problem' | 'editor' | 'tests' | 'hints' | 'coach';
 
@@ -94,9 +96,13 @@ export function ProblemWorkspacePage() {
   const draftKey = problemId && user?.id ? `dsa_draft_${user.id}_${problemId}` : null;
   const lastProblemKey = user?.id ? `dsa_last_problem_${user.id}` : null;
 
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const walkthroughTrigger = useRef<HTMLButtonElement>(null);
+  const walkthroughClose = useRef<HTMLButtonElement>(null);
   const [rightTab, setRightTab] = useState<RightTab>('tests');
   const [mobileSection, setMobileSection] = useState<MobileSection>('problem');
   const [isEditorFocused, setIsEditorFocused] = useState(false);
+  const [editorActive, setEditorActive] = useState(false);
 
   const [code, setCode] = useState('def solution():\n    pass');
   const [draftRestored, setDraftRestored] = useState(false);
@@ -116,9 +122,16 @@ export function ProblemWorkspacePage() {
     askAction,
     isStreaming,
     restoredCount,
+    coachError,
     reconnect,
-  } = useTutorWebSocket(problemId || 'unknown');
+  } = useTutorWebSocket(problemId || 'unknown', user?.id);
 
+  useEffect(() => {
+    if (!walkthroughOpen) return;
+    const previousFocus = document.activeElement;
+    walkthroughClose.current?.focus();
+    return () => { if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus(); };
+  }, [walkthroughOpen]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [mongoSessionId, setMongoSessionId] = useState<string | null>(null);
   const [feedbackSent, setFeedbackSent] = useState<'up' | 'down' | null>(null);
@@ -171,6 +184,7 @@ export function ProblemWorkspacePage() {
   }, [loadProblem]);
 
   useEffect(() => {
+    setWalkthroughOpen(false);
     setHintIndex(0);
     setExecutionResult(null);
     setConfirmResetCode(false);
@@ -266,7 +280,7 @@ export function ProblemWorkspacePage() {
 
   // Determine signature Miss Minutes companion state
   const companionState: CompanionState = useMemo(() => {
-    if (wsStatus === 'error') {
+    if (wsStatus === 'error' || wsStatus === 'disconnected' || coachError) {
       return 'unavailable';
     }
     if (isStreaming || isExecuting) {
@@ -282,7 +296,7 @@ export function ProblemWorkspacePage() {
       return 'greeting';
     }
     return 'idle';
-  }, [wsStatus, isStreaming, isExecuting, executionPassed, submissionResult, executionResult, latestStructuredCoaching, messages]);
+  }, [wsStatus, coachError, isStreaming, isExecuting, executionPassed, submissionResult, executionResult, latestStructuredCoaching, messages]);
 
   useEffect(() => {
     if (rightTab === 'coach' || mobileSection === 'coach') {
@@ -501,6 +515,9 @@ export function ProblemWorkspacePage() {
           </div>
         </div>
 
+        {problem?.title?.toLowerCase().includes('fruit into baskets') && (
+          <button ref={walkthroughTrigger} onClick={() => setWalkthroughOpen(true)} className="text-xs text-accent border border-accent-border rounded px-2 py-2 shrink-0 focus-ring" aria-haspopup="dialog" aria-label="Guided walkthrough"><span className="sm:hidden">Learn</span><span className="hidden sm:inline">Guided walkthrough</span></button>
+        )}
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="hidden sm:block">
@@ -851,7 +868,9 @@ export function ProblemWorkspacePage() {
             </div>
           </div>
 
-          <div className="flex-1 relative min-w-0 w-full overflow-hidden min-h-[280px]">
+          <div className="flex-1 relative min-w-0 w-full overflow-hidden min-h-[280px]" data-code-editor
+              onFocusCapture={() => setEditorActive(true)}
+              onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEditorActive(false); }}>
             <CodeEditor
               language="python"
               theme={resolvedTheme === 'dark' ? 'vs-dark' : 'vs'}
@@ -1409,15 +1428,37 @@ export function ProblemWorkspacePage() {
       )}
 
       {/* Signature Miss Minutes Interactive Learning Companion */}
-      {problem && (
+      {problem && !walkthroughOpen && (
         <AnimatedCompanion
           state={companionState}
+          compact={editorActive || isEditorFocused || mobileSection === 'editor'}
           latestCoaching={latestStructuredCoaching}
           problemTitle={problem.title}
           onOpenCoach={() => {
             selectRightOrMobile('coach');
           }}
         />
+      )}
+
+      {walkthroughOpen && (
+        <div className="fixed inset-0 z-50 bg-background/90 p-2 sm:p-6 flex items-center justify-center" onKeyDown={e => {
+          if (e.key === 'Escape') setWalkthroughOpen(false);
+          if (e.key === 'Tab') {
+            const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), select, textarea, [tabindex="0"]')).filter(el => el.getClientRects().length > 0);
+            const first = controls[0], last = controls[controls.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+            if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+          }
+        }}>
+          <div role="dialog" aria-modal="true" aria-label="Fruit Into Baskets with Miss Minutes" className="w-full max-w-3xl max-h-[94dvh] overflow-y-auto bg-background border border-border rounded-lg shadow-xl p-4 sm:p-7">
+            <button ref={walkthroughClose} onClick={() => setWalkthroughOpen(false)} className="text-xs text-text-secondary border border-border rounded px-3 py-2 mb-5 focus-ring">Back to my code</button>
+            <Suspense fallback={<p role="status" className="text-sm text-text-secondary">Preparing the lesson...</p>}>
+            <FruitLearningSession userId={user?.id} problemId={problemId} language="python" coachStatus={wsStatus} coachError={coachError} busy={isStreaming}
+              onReview={() => { setWalkthroughOpen(false); selectRightOrMobile('coach'); requestReview(code, { executionResult }, problem?.difficulty, problem?.concept_name); }}
+              onHint={context => { setWalkthroughOpen(false); selectRightOrMobile('coach'); askAction('socratic_guide', code, context.intent === 'explanation_check' ? 'Check my explanation of the sliding window.' : 'Help me find the next step in this window.', executionResult ?? undefined, undefined, problem?.difficulty, problem?.concept_name, context); }} />
+            </Suspense>
+          </div>
+        </div>
       )}
     </div>
   );

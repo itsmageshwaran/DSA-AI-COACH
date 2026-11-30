@@ -1,4 +1,4 @@
-import React from 'react';
+import { useId } from 'react';
 import type { CompanionPose } from './types';
 
 interface MascotSvgProps {
@@ -7,465 +7,252 @@ interface MascotSvgProps {
   className?: string;
   onClick?: () => void;
 }
-
-export const MascotSvg: React.FC<MascotSvgProps> = ({
-  pose,
-  size = 140,
-  className = '',
-  onClick
-}) => {
-  const {
-    bodyScaleX,
-    bodyScaleY,
-    bodyOffsetY,
-    rotation,
-    leftEyeOpen,
-    rightEyeOpen,
-    pupilOffsetX,
-    pupilOffsetY,
-    mouthShape,
-    mouthOpen,
-    leftArmAngle,
-    rightArmAngle,
-    leftHandPose,
-    rightHandPose,
-    leftLegOffsetY,
-    rightLegOffsetY
-  } = pose;
-
-  // ViewBox coordinates: 200 x 220
-  // Mascot center at (100, 105) with radius 52
-  const cx = 100;
-  const cy = 105;
-  const radius = 52;
-
-  // Eye dimensions
-  const eyeRadiusX = 11;
-  const eyeBaseRadiusY = 15;
-  const leftEyeRY = Math.max(1, eyeBaseRadiusY * leftEyeOpen);
-  const rightEyeRY = Math.max(1, eyeBaseRadiusY * rightEyeOpen);
-  const leftEyeX = cx - 18;
-  const rightEyeX = cx + 18;
-  const eyeY = cy - 14;
-
-  // Pupil offset clamp
-  const px = pupilOffsetX * 4.5;
-  const py = pupilOffsetY * 4.5;
-
-  // Clock ticks (12 hour indicators around the circumference)
-  const ticks = Array.from({ length: 12 }, (_, i) => {
-    const angle = (i * Math.PI) / 6;
-    const r1 = radius - 7;
-    const r2 = radius - 2;
-    return {
-      x1: cx + r1 * Math.cos(angle),
-      y1: cy + r1 * Math.sin(angle),
-      x2: cx + r2 * Math.cos(angle),
-      y2: cy + r2 * Math.sin(angle),
-      isMajor: i % 3 === 0
-    };
-  });
-
-  // Calculate arm endpoints from shoulder pins (cx - 46, cy) and (cx + 46, cy)
-  const leftShoulderX = cx - 45;
-  const leftShoulderY = cy + 5;
-  const leftArmRad = ((180 + leftArmAngle) * Math.PI) / 180;
-  const leftArmLength = 34;
-  const leftElbowX = leftShoulderX + (leftArmLength * 0.5) * Math.cos(leftArmRad) - 6;
-  const leftElbowY = leftShoulderY + (leftArmLength * 0.5) * Math.sin(leftArmRad) + 4;
-  const leftHandX = leftShoulderX + leftArmLength * Math.cos(leftArmRad);
-  const leftHandY = leftShoulderY + leftArmLength * Math.sin(leftArmRad);
-
-  const rightShoulderX = cx + 45;
-  const rightShoulderY = cy + 5;
-  const rightArmRad = (-rightArmAngle * Math.PI) / 180;
-  const rightArmLength = 34;
-  const rightElbowX = rightShoulderX + (rightArmLength * 0.5) * Math.cos(rightArmRad) + 6;
-  const rightElbowY = rightShoulderY + (rightArmLength * 0.5) * Math.sin(rightArmRad) + 4;
-  const rightHandX = rightShoulderX + rightArmLength * Math.cos(rightArmRad);
-  const rightHandY = rightShoulderY + rightArmLength * Math.sin(rightArmRad);
-
-  // Legs and boots
-  const leftHipX = cx - 18;
-  const rightHipX = cx + 18;
-  const hipY = cy + 47;
-  const footY = 190;
-
-  // Dynamic mouth rendering
-  const renderMouth = () => {
-    const mouthY = cy + 18;
-    switch (mouthShape) {
-      case 'wide-smile': {
-        const height = 12 + mouthOpen * 14;
-        return (
-          <g>
+export function MascotSvg({ pose: p, size = 140, className, onClick }: MascotSvgProps) {
+  const id = useId().replace(/:/g, '');
+  const arm = (side: -1 | 1, angle: number, hand: string, layer: 'arm' | 'hand' = 'arm') => {
+    const rad = (angle * Math.PI) / 180;
+    const sx = 120 + side * 51;
+    const sy = 111;
+    const hx = hand === 'chin' ? 138 : sx + side * Math.cos(rad) * 37;
+    const hy = hand === 'chin' ? 140 : sy - Math.sin(rad) * 37;
+    const bend = `M${sx} ${sy} Q${sx + side * 31} ${sy + 28} ${hx} ${hy}`;
+    return (
+      <g key={side}>
+        {layer === 'arm' && (
+          <>
+            <path d={bend} fill="none" stroke="#612e13" strokeWidth="10" strokeLinecap="round" />
+            <path d={bend} fill="none" stroke="#f8ad43" strokeWidth="6" strokeLinecap="round" />
+          </>
+        )}
+        {layer === 'hand' && (
+          <g
+            transform={`translate(${hx} ${hy}) scale(${side} 1) rotate(${(hand === 'chin' ? -15 : -angle) + (side < 0 ? p.leftWristAngle : p.rightWristAngle)})`}
+          >
+            <path d="M-5 4 L-5 -3 L1 -4 L4 4 Z" fill="#edcca0" stroke="#6b3d22" strokeWidth="1.5" />
+            {hand === 'chin' || hand === 'rest' ? (
+              <path
+                d="M0 2 Q-4 -4 0 -7 Q4 -9 7 -5 Q9 -11 14 -8 Q20 -10 22 -4 L21 6 Q15 14 5 10Z"
+                fill="#fff7e8"
+                stroke="#6b3d22"
+                strokeWidth="1.5"
+              />
+            ) : hand === 'point' ? (
+              <path
+                d="M0 -4 Q0 -10 6 -10 L22 -10 Q27 -10 26 -6 L12 -4 Q19 -2 16 3 Q18 8 12 10 L5 9 Q0 7 0 -4Z"
+                fill="#fff7e8"
+                stroke="#6b3d22"
+                strokeWidth="1.5"
+              />
+            ) : hand === 'cheer' ? (
+              <path
+                d="M1 3 Q-3 -4 1 -6 Q5 -8 7 -3 L8 -15 Q12 -19 14 -14 L13 -4 Q23 -8 23 0 L20 9 Q10 15 1 3Z"
+                fill="#fff7e8"
+                stroke="#6b3d22"
+                strokeWidth="1.5"
+              />
+            ) : (
+              <path
+                d="M1 3 Q-7 -1 -6 -6 Q-4 -9 2 -4 L2 -15 Q5 -20 8 -14 L9 -5 L11 -17 Q15 -20 16 -14 L15 -4 L19 -13 Q23 -15 24 -9 L21 2 Q18 14 9 12 Q3 10 1 3Z"
+                fill="#fff7e8"
+                stroke="#6b3d22"
+                strokeWidth="1.5"
+              />
+            )}
             <path
-              d={`M ${cx - 24} ${mouthY} Q ${cx} ${mouthY + height} ${cx + 24} ${mouthY} Z`}
-              fill="#8B1E0F"
-              stroke="#431407"
-              strokeWidth="2.5"
-            />
-            {/* Cute pink tongue */}
-            <path
-              d={`M ${cx - 14} ${mouthY + height * 0.55} Q ${cx} ${mouthY + height * 0.95} ${cx + 14} ${mouthY + height * 0.55} Z`}
-              fill="#F472B6"
-            />
-            {/* Top cartoon teeth band */}
-            <path
-              d={`M ${cx - 20} ${mouthY} Q ${cx} ${mouthY + 4} ${cx + 20} ${mouthY} L ${cx + 16} ${mouthY + 4} Q ${cx} ${mouthY + 7} ${cx - 16} ${mouthY + 4} Z`}
-              fill="#FFFFFF"
+              d="M7 3 Q11 0 15 2 M7 6 Q11 3 15 5"
+              fill="none"
+              stroke="#c79a65"
+              strokeWidth="1"
+              strokeLinecap="round"
             />
           </g>
-        );
-      }
-      case 'speaking-open': {
-        const height = 8 + mouthOpen * 12;
-        return (
-          <g>
-            <ellipse
-              cx={cx}
-              cy={mouthY + 2}
-              rx={16}
-              ry={height * 0.7}
-              fill="#8B1E0F"
-              stroke="#431407"
-              strokeWidth="2.5"
-            />
-            <ellipse
-              cx={cx}
-              cy={mouthY + height * 0.5}
-              rx={9}
-              ry={4}
-              fill="#F472B6"
-            />
-            <path
-              d={`M ${cx - 11} ${mouthY - 1} Q ${cx} ${mouthY + 2} ${cx + 11} ${mouthY - 1} Z`}
-              fill="#FFFFFF"
-            />
-          </g>
-        );
-      }
-      case 'open-o': {
-        return (
-          <ellipse
-            cx={cx}
-            cy={mouthY + 2}
-            rx={9}
-            ry={9 + mouthOpen * 5}
-            fill="#8B1E0F"
-            stroke="#431407"
-            strokeWidth="2.5"
-          />
-        );
-      }
-      case 'concerned': {
-        return (
-          <path
-            d={`M ${cx - 18} ${mouthY + 6} Q ${cx} ${mouthY - 3} ${cx + 18} ${mouthY + 6}`}
-            fill="none"
-            stroke="#431407"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        );
-      }
-      case 'smile':
-      default: {
-        return (
-          <path
-            d={`M ${cx - 20} ${mouthY} Q ${cx} ${mouthY + 12} ${cx + 20} ${mouthY}`}
-            fill="none"
-            stroke="#431407"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        );
-      }
-    }
+        )}
+      </g>
+    );
   };
-
+  const worried = p.mouthShape === 'concerned';
+  const open = p.mouthShape === 'open-o' || p.mouthShape === 'speaking-open';
   return (
     <svg
       width={size}
-      height={size * 1.1}
-      viewBox="0 0 200 220"
+      height={size * 1.08}
+      viewBox="0 0 240 260"
       className={className}
       onClick={onClick}
-      style={{ overflow: 'visible', cursor: onClick ? 'pointer' : 'default' }}
       role="img"
-      aria-label="DSA AI Clock Companion"
+      aria-label="Miss Minutes, an expressive amber clock character"
     >
       <defs>
-        {/* Soft shadow under boots */}
-        <radialGradient id="companionShadow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+        <radialGradient id={`${id}face`} cx="35%" cy="25%" r="85%">
+          <stop stopColor="#ffb23b" />
+          <stop offset=".7" stopColor="#ff981e" />
+          <stop offset="1" stopColor="#f18517" />
         </radialGradient>
-
-        {/* Vintage warm clock face gradient */}
-        <radialGradient id="clockFaceGrad" cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#FED7AA" />
-          <stop offset="35%" stopColor="#FB923C" />
-          <stop offset="85%" stopColor="#EA580C" />
-          <stop offset="100%" stopColor="#C2410C" />
-        </radialGradient>
-
-        {/* Yellow-gold rim gradient */}
-        <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FDE047" />
-          <stop offset="60%" stopColor="#F59E0B" />
-          <stop offset="100%" stopColor="#B45309" />
+        <linearGradient id={`${id}rim`} x2="1" y2="1">
+          <stop stopColor="#ffbd51" />
+          <stop offset=".5" stopColor="#eb7e19" />
+          <stop offset="1" stopColor="#ffad32" />
         </linearGradient>
-
-        {/* Glove shading */}
-        <linearGradient id="gloveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#E2E8F0" />
-        </linearGradient>
-
-        {/* Boot shading */}
-        <linearGradient id="bootGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#475569" />
-          <stop offset="100%" stopColor="#0F172A" />
-        </linearGradient>
+        <filter id={`${id}glow`} x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="3" />
+        </filter>
+        <clipPath id={`${id}eyeL`}>
+          <ellipse cx="100" cy="96" rx="12" ry={18 * p.leftEyeOpen} />
+        </clipPath>
+        <clipPath id={`${id}eyeR`}>
+          <ellipse cx="137" cy="96" rx="12" ry={18 * p.rightEyeOpen} />
+        </clipPath>
       </defs>
-
-      {/* Ground contact shadow */}
-      <ellipse
-        cx={cx}
-        cy={206}
-        rx={46 * bodyScaleX}
-        ry={7}
-        fill="url(#companionShadow)"
-      />
-
-      {/* Legs & Boots (drawn behind torso) */}
-      <g>
-        {/* Left Leg */}
-        <path
-          d={`M ${leftHipX} ${hipY} Q ${leftHipX - 4} ${hipY + 16} ${leftHipX - 2} ${footY - 4 + leftLegOffsetY}`}
-          fill="none"
-          stroke="#431407"
-          strokeWidth="6"
-          strokeLinecap="round"
-        />
-        {/* Left Boot */}
-        <g transform={`translate(${leftHipX - 8}, ${footY - 8 + leftLegOffsetY})`}>
-          <ellipse cx="6" cy="10" rx="14" ry="7" fill="url(#bootGrad)" stroke="#1E293B" strokeWidth="2" />
-          <circle cx="12" cy="8" r="4" fill="#94A3B8" opacity="0.6" />
-        </g>
-
-        {/* Right Leg */}
-        <path
-          d={`M ${rightHipX} ${hipY} Q ${rightHipX + 4} ${hipY + 16} ${rightHipX + 2} ${footY - 4 + rightLegOffsetY}`}
-          fill="none"
-          stroke="#431407"
-          strokeWidth="6"
-          strokeLinecap="round"
-        />
-        {/* Right Boot */}
-        <g transform={`translate(${rightHipX + 2}, ${footY - 8 + rightLegOffsetY})`}>
-          <ellipse cx="6" cy="10" rx="14" ry="7" fill="url(#bootGrad)" stroke="#1E293B" strokeWidth="2" />
-          <circle cx="12" cy="8" r="4" fill="#94A3B8" opacity="0.6" />
-        </g>
-      </g>
-
-      {/* Main Animated Torso & Clock Face */}
+      <ellipse cx="120" cy="228" rx="47" ry="5" fill="#f3aa43" opacity=".12" />
+      <ellipse cx="120" cy="227" rx="30" ry="2" fill="#f3aa43" opacity=".22" />
       <g
-        transform={`
-          translate(${cx}, ${cy + bodyOffsetY})
-          rotate(${rotation})
-          scale(${bodyScaleX}, ${bodyScaleY})
-          translate(${-cx}, ${-cy})
-        `}
+        transform={`translate(120 ${115 + p.bodyOffsetY}) rotate(${p.rotation}) scale(${p.bodyScaleX} ${p.bodyScaleY}) translate(-120 -115)`}
       >
-        {/* Outer Clock Casing Rim */}
+        <circle cx="123" cy="110" r="62" fill="#f2a236" opacity=".17" filter={`url(#${id}glow)`} />
+        {[-1, 1].map((side) => (
+          <g
+            key={side}
+            transform={`translate(0 ${side < 0 ? p.leftLegOffsetY : p.rightLegOffsetY})`}
+          >
+            <path
+              d={`M${120 + side * 21} 156 Q${120 + side * 24} 181 ${120 + side * 20} 209`}
+              fill="none"
+              stroke="#683d25"
+              strokeWidth="9"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M${120 + side * 21} 156 Q${120 + side * 24} 181 ${120 + side * 20} 209`}
+              fill="none"
+              stroke="#f8ad43"
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+            <g transform={`translate(${120 + side * 21} 210) scale(${side} 1)`}>
+              <path
+                d="M-8 -5 Q3 -12 10 -5 Q12 0 23 0 Q30 4 25 10 L-9 10 Q-13 5 -8 -5Z"
+                fill="#fff7e8"
+                stroke="#6b3d22"
+                strokeWidth="2"
+              />
+              <path d="M-9 9 L25 9 M0 -3 L8 -2 M1 0 L9 1" stroke="#b48859" strokeWidth="1.5" />
+            </g>
+          </g>
+        ))}
+        {arm(-1, p.leftArmAngle, p.leftHandPose)}
+        {arm(1, p.rightArmAngle, p.rightHandPose)}
+        <circle cx="125" cy="110" r="58" fill="#a85a21" stroke="#773d1b" strokeWidth="2" />
+        <circle cx="120" cy="108" r="58" fill={`url(#${id}rim)`} stroke="#5b321b" strokeWidth="2" />
         <circle
-          cx={cx}
-          cy={cy}
-          r={radius + 4}
-          fill="url(#rimGrad)"
-          stroke="#78350F"
-          strokeWidth="3.5"
+          cx="120"
+          cy="108"
+          r="55"
+          fill={`url(#${id}face)`}
+          stroke="#ffb544"
+          strokeWidth="1"
         />
-
-        {/* Warm Vintage Orange Clock Face */}
-        <circle
-          cx={cx}
-          cy={cy}
-          r={radius}
-          fill="url(#clockFaceGrad)"
-          stroke="#431407"
-          strokeWidth="3"
-        />
-
-        {/* Clock Ticks */}
-        {ticks.map((t, idx) => (
+        {Array.from({ length: 12 }, (_, i) => (
           <line
-            key={idx}
-            x1={t.x1}
-            y1={t.y1}
-            x2={t.x2}
-            y2={t.y2}
-            stroke="#7C2D12"
-            strokeWidth={t.isMajor ? 3 : 1.8}
+            key={i}
+            x1="120"
+            y1={i % 3 === 0 ? 58 : 60}
+            x2="120"
+            y2={i % 3 === 0 ? 70 : 65}
+            transform={`rotate(${i * 30} 120 108)`}
+            stroke="#633719"
+            strokeWidth={i % 3 === 0 ? 2.8 : 1.2}
+            opacity={i % 3 === 0 ? 1 : 0.5}
             strokeLinecap="round"
           />
         ))}
-
-        {/* Animated Cute Rosy Cheeks */}
-        <ellipse cx={cx - 30} cy={cy + 10} rx={8} ry={5} fill="#EF4444" opacity="0.35" />
-        <ellipse cx={cx + 30} cy={cy + 10} rx={8} ry={5} fill="#EF4444" opacity="0.35" />
-
-        {/* Expressive Eyes & Eyelids */}
-        {/* Left Eye */}
-        <g>
-          <ellipse
-            cx={leftEyeX}
-            cy={eyeY}
-            rx={eyeRadiusX}
-            ry={leftEyeRY}
-            fill="#FFFFFF"
-            stroke="#431407"
-            strokeWidth="2.5"
-          />
-          {leftEyeOpen > 0.25 && (
-            <circle
-              cx={leftEyeX + px}
-              cy={eyeY + py}
-              r={5.5}
-              fill="#1C1917"
-            >
-              {/* Highlight gleam */}
-              <circle cx={leftEyeX + px - 2} cy={eyeY + py - 2} r={1.8} fill="#FFFFFF" />
-            </circle>
-          )}
-          {/* Eyebrow */}
-          <path
-            d={`M ${leftEyeX - 10} ${eyeY - 14 + (mouthShape === 'concerned' ? 3 : 0)} Q ${leftEyeX} ${eyeY - 18 - (mouthShape === 'concerned' ? 2 : 0)} ${leftEyeX + 10} ${eyeY - 13}`}
-            fill="none"
-            stroke="#431407"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* Right Eye */}
-        <g>
-          <ellipse
-            cx={rightEyeX}
-            cy={eyeY}
-            rx={eyeRadiusX}
-            ry={rightEyeRY}
-            fill="#FFFFFF"
-            stroke="#431407"
-            strokeWidth="2.5"
-          />
-          {rightEyeOpen > 0.25 && (
-            <circle
-              cx={rightEyeX + px}
-              cy={eyeY + py}
-              r={5.5}
-              fill="#1C1917"
-            >
-              <circle cx={rightEyeX + px - 2} cy={eyeY + py - 2} r={1.8} fill="#FFFFFF" />
-            </circle>
-          )}
-          {/* Eyebrow */}
-          <path
-            d={`M ${rightEyeX - 10} ${eyeY - 13} Q ${rightEyeX} ${eyeY - 18 - (mouthShape === 'concerned' ? 2 : 0)} ${rightEyeX + 10} ${eyeY - 14 + (mouthShape === 'concerned' ? 3 : 0)}`}
-            fill="none"
-            stroke="#431407"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* Clock Hands Pin Center */}
-        <circle cx={cx} cy={cy} r={4} fill="#431407" />
-        <circle cx={cx} cy={cy} r={2} fill="#FDE047" />
-
-        {/* Expressive Mouth */}
-        {renderMouth()}
-
-        {/* Left Arm & Cartoon Glove */}
-        <g>
-          <path
-            d={`M ${leftShoulderX} ${leftShoulderY} Q ${leftElbowX} ${leftElbowY} ${leftHandX} ${leftHandY}`}
-            fill="none"
-            stroke="#431407"
-            strokeWidth="5"
-            strokeLinecap="round"
-          />
-          {/* Left Glove */}
-          <g transform={`translate(${leftHandX}, ${leftHandY}) rotate(${leftArmAngle})`}>
-            {leftHandPose === 'cheer' ? (
-              // Open raised hand
-              <path
-                d="M -6 -2 C -10 -8, -4 -14, 0 -12 C 4 -14, 8 -8, 6 -2 Z"
-                fill="url(#gloveGrad)"
-                stroke="#431407"
-                strokeWidth="2"
+        <path
+          d={
+            worried
+              ? `M88 ${73 + p.leftBrowOffset} Q98 ${77 + p.leftBrowOffset} 108 ${70 + p.leftBrowOffset} M129 ${70 + p.rightBrowOffset} Q139 ${77 + p.rightBrowOffset} 149 ${73 + p.rightBrowOffset}`
+              : `M87 ${73 + p.leftBrowOffset} Q97 ${65 + p.leftBrowOffset} 108 ${71 + p.leftBrowOffset} M128 ${71 + p.rightBrowOffset} Q139 ${65 + p.rightBrowOffset} 149 ${73 + p.rightBrowOffset}`
+          }
+          fill="none"
+          stroke="#66351d"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        {[
+          { x: 100, clip: 'eyeL', openness: p.leftEyeOpen },
+          { x: 137, clip: 'eyeR', openness: p.rightEyeOpen },
+        ].map((e) => (
+          <g key={e.x}>
+            <ellipse
+              cx={e.x}
+              cy="96"
+              rx="12"
+              ry={Math.max(1, 18 * e.openness)}
+              fill="#fff5d9"
+              stroke="#734322"
+              strokeWidth="1.5"
+            />
+            <g clipPath={`url(#${id}${e.clip})`}>
+              <ellipse
+                cx={e.x + 2 + p.pupilOffsetX * 5}
+                cy={98 + p.pupilOffsetY * 5}
+                rx="7"
+                ry="12"
+                fill="#302418"
               />
-            ) : (
-              // Rounded fist / gentle glove
-              <circle cx="0" cy="0" r="7.5" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-            )}
-            <ellipse cx="0" cy="5" rx="5" ry="2.5" fill="#CBD5E1" />
+              <ellipse
+                cx={e.x + p.pupilOffsetX * 5}
+                cy={92 + p.pupilOffsetY * 5}
+                rx="2.5"
+                ry="4"
+                fill="#fff9e9"
+                opacity=".8"
+              />
+            </g>
+            <path
+              d={`M${e.x - 8} 80 l-3 -4 M${e.x - 2} 78 l-1 -4`}
+              stroke="#734322"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
           </g>
-        </g>
-
-        {/* Right Arm & Cartoon Glove */}
-        <g>
+        ))}
+        <ellipse cx="85" cy="117" rx="7" ry="3" fill="#d87535" opacity=".45" />
+        <ellipse cx="153" cy="117" rx="7" ry="3" fill="#d87535" opacity=".45" />
+        <path
+          d="M116 113 Q121 108 124 114 Q121 117 117 116"
+          fill="#d7832d"
+          stroke="#9e571f"
+          strokeWidth="1.3"
+        />
+        {open ? (
+          <ellipse
+            cx="120"
+            cy="132"
+            rx={p.mouthShape === 'open-o' ? 5 : 11}
+            ry={4 + p.mouthOpen * 8}
+            fill="#623321"
+            stroke="#7c411f"
+            strokeWidth="1.5"
+          />
+        ) : worried ? (
           <path
-            d={`M ${rightShoulderX} ${rightShoulderY} Q ${rightElbowX} ${rightElbowY} ${rightHandX} ${rightHandY}`}
+            d="M108 133 Q120 126 132 133"
             fill="none"
-            stroke="#431407"
-            strokeWidth="5"
+            stroke="#713b20"
+            strokeWidth="2"
             strokeLinecap="round"
           />
-          {/* Right Glove */}
-          <g transform={`translate(${rightHandX}, ${rightHandY}) rotate(${-rightArmAngle})`}>
-            {rightHandPose === 'wave' ? (
-              // 4-finger cartoon waving glove
-              <g>
-                <circle cx="0" cy="0" r="7.5" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-                <path d="M 0 -7 L 0 -13" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-                <path d="M 4 -6 L 7 -11" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-                <path d="M -4 -6 L -7 -11" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-                <ellipse cx="0" cy="6" rx="5" ry="2.5" fill="#CBD5E1" />
-              </g>
-            ) : rightHandPose === 'point' ? (
-              // Pointing finger
-              <g>
-                <circle cx="0" cy="0" r="7" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-                <path d="M 2 -4 L 14 -8" stroke="#431407" strokeWidth="3" strokeLinecap="round" />
-                <ellipse cx="0" cy="5" rx="5" ry="2.5" fill="#CBD5E1" />
-              </g>
-            ) : rightHandPose === 'chin' ? (
-              // Hand thoughtfully under chin
-              <g>
-                <circle cx="0" cy="0" r="7" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-                <path d="M -3 -4 Q 0 -8 4 -4" stroke="#431407" strokeWidth="2" fill="none" />
-              </g>
-            ) : rightHandPose === 'cheer' ? (
-              // Raised high cheering glove
-              <g>
-                <circle cx="0" cy="0" r="8" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-                <path d="M -4 -7 L -2 -13" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-                <path d="M 0 -7 L 2 -14" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-                <path d="M 4 -7 L 6 -13" stroke="#431407" strokeWidth="2" strokeLinecap="round" />
-              </g>
-            ) : (
-              // Resting relaxed glove
-              <g>
-                <circle cx="0" cy="0" r="7" fill="url(#gloveGrad)" stroke="#431407" strokeWidth="2" />
-                <ellipse cx="0" cy="5" rx="5" ry="2.5" fill="#CBD5E1" />
-              </g>
-            )}
+        ) : (
+          <g>
+            <path
+              d={`M105 128 Q120 ${p.mouthShape === 'wide-smile' ? 155 : 145} 136 127 Q121 134 105 128Z`}
+              fill="#713b20"
+            />
+            <path d="M108 129 Q120 134 133 129 L130 133 Q120 137 111 133Z" fill="#fff5dd" />
           </g>
-        </g>
+        )}
+        {arm(-1, p.leftArmAngle, p.leftHandPose, 'hand')}
+        {arm(1, p.rightArmAngle, p.rightHandPose, 'hand')}
       </g>
     </svg>
   );
-};
+}

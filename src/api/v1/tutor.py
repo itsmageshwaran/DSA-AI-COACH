@@ -8,9 +8,12 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
 
+from src.core.config.settings import settings
 from src.core.security.jwt import decode_token
 from src.domain.auth.models import User
+from src.domain.learning.models import Exercise
 from src.infrastructure.agents.orchestrator import agent_orchestrator
 from src.infrastructure.agents.state import AgentState
 from src.infrastructure.agents.tutor_service import tutor_service
@@ -21,6 +24,7 @@ from src.infrastructure.database.unit_of_work import UnitOfWork
 from src.infrastructure.repositories.user_repository import UserRepository
 from src.modules.billing.entitlement_service import EntitlementService
 from src.modules.billing.rate_limit import check_rate_limit_key
+from src.modules.learning.walkthrough_context import FruitLearningContext
 
 router = APIRouter()
 
@@ -32,9 +36,12 @@ class TutorClientMessage(BaseModel):
     code: str = Field(default="", max_length=15000, description="Student's source code submission")
     execution_result: dict[str, Any] | None = Field(default=None, description="Optional code execution output")
     ast_analysis: dict[str, Any] | None = Field(default=None, description="Optional AST static analysis facts")
+    exercise_id: str | None = Field(default=None, max_length=36)
     session_id: str | None = Field(default=None, description="Tutor session UUID")
     difficulty: str | None = Field(default=None, description="Exercise difficulty tier")
     concept: str | None = Field(default=None, description="Concept topic name")
+    require_live: bool = False
+    learning_context: FruitLearningContext | None = None
     structured: bool = Field(default=False, description="Request strictly validated structured output schema")
 
 
@@ -74,6 +81,7 @@ class TutorConnectionManager:
                 execution_result=msg.execution_result,
                 ast_analysis=msg.ast_analysis,
                 context=context,
+                learning_query=msg.learning_context.student_query() if msg.learning_context else None,
             )
             await websocket.send_json(
                 {
@@ -108,7 +116,9 @@ class TutorConnectionManager:
         await websocket.send_json({"event": "stream_start", "action": action})
         sess_id = msg.session_id or f"sess_{user_id}"
         async with AsyncSessionFactory() as db:
-            await tutor_service.get_or_create_session(db, sess_id, user_id)
+            await tutor_service.get_or_create_session(
+                db, sess_id, user_id, exercise_id=(context or {}).get("exercise_id")
+            )
 
         concept_label = (context or {}).get("current_concept", "DSA")
         difficulty_label = (context or {}).get("exercise_difficulty", "N/A")
@@ -194,6 +204,18 @@ class TutorConnectionManager:
         context: dict[str, Any] | None = None,
     ) -> None:
         """Process incoming client message, dispatching structured or streaming response."""
+        if (msg.require_live or msg.learning_context) and (
+            tutor_service.gateway.default_provider_name == "mock"
+            or not (settings.nim_api_key or settings.openai_api_key)
+        ):
+            await websocket.send_json({
+                "error": (
+                    "AI coaching is unavailable. Configure an authorized inference provider. "
+                    "The walkthrough remains usable."
+                ),
+                "code": "AI_COACH_UNAVAILABLE",
+            })
+            return
         action = msg.action
         code = msg.code
         if not code or not code.strip():
@@ -289,6 +311,12 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                         await websocket.send_json({"error": f"Invalid message format: {'; '.join(err_details)}"})
                         continue
 
+                    if client_msg.exercise_id and not await session.scalar(
+                        select(Exercise.id).where(Exercise.id == client_msg.exercise_id)
+                    ):
+                        await websocket.send_json({"error": "Exercise unavailable.", "code": "EXERCISE_NOT_FOUND"})
+                        continue
+
                     # WebSocket Action Rate Limit (distinct from daily usage quota)
                     rl_res = await check_rate_limit_key(
                         f"ws_tutor:{user.id}:{client_msg.action}",
@@ -322,6 +350,7 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
                     # Context derivation
                     profile = getattr(user, "profile", None)
                     user_context = {
+                        "exercise_id": client_msg.exercise_id,
                         "career_goal": profile.career_goal if profile else "General Software Engineering",
                         "experience_level": profile.experience_level if profile else "Beginner",
                         "preferred_language": profile.preferred_language if profile else "python",

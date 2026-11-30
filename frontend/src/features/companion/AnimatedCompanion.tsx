@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Minimize2, Maximize2, Sparkles, MessageSquareQuote, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { CompanionState } from './types';
-import { getCompanionPose } from './animationMath';
+import { useCharacterPose } from './useCharacterPose';
 import { MascotSvg } from './MascotSvg';
-import { useReducedMotion } from './useReducedMotion';
+
 import type { SocraticCoachingData } from '../auth/useTutorWebSocket';
 import { cn } from '../../lib/utils';
 
@@ -13,6 +13,7 @@ export interface AnimatedCompanionProps {
   onOpenCoach: () => void;
   className?: string;
   problemTitle?: string;
+  compact?: boolean;
 }
 
 export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
@@ -20,9 +21,10 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
   latestCoaching,
   onOpenCoach,
   className = '',
-  problemTitle
+  problemTitle,
+  compact = false
 }) => {
-  const reducedMotion = useReducedMotion();
+  const [motionPaused, setMotionPaused] = useState(false);
 
   // Persistence of user preference: minimized or hidden
   const [isMinimized, setIsMinimized] = useState<boolean>(() => {
@@ -40,6 +42,8 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
       return false;
     }
   });
+
+  const displayMinimized = isMinimized || compact;
 
   // Track speech bubble visibility
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
@@ -80,46 +84,7 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
     } catch {}
   };
 
-  // Animate only while the full character is visible.
-  const [nowMs, setNowMs] = useState(0);
-  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
-  const animFrameRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const onVisibilityChange = () => setPageVisible(!document.hidden);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
-
-  useEffect(() => {
-    if (reducedMotion || isHidden || isMinimized || !pageVisible) {
-      if (animFrameRef.current) {
-        cancelAnimationFrame(animFrameRef.current);
-        animFrameRef.current = null;
-      }
-      return;
-    }
-
-    let isMounted = true;
-    const loop = (timestamp: number) => {
-      if (!isMounted) return;
-      setNowMs(timestamp);
-      animFrameRef.current = requestAnimationFrame(loop);
-    };
-
-    animFrameRef.current = requestAnimationFrame(loop);
-
-    return () => {
-      isMounted = false;
-      if (animFrameRef.current) {
-        cancelAnimationFrame(animFrameRef.current);
-        animFrameRef.current = null;
-      }
-    };
-  }, [reducedMotion, isHidden, isMinimized, pageVisible]);
-
-  // Compute live character pose
-  const currentPose = getCompanionPose(state, nowMs, reducedMotion || isMinimized);
+  const currentPose = useCharacterPose(state, motionPaused || displayMinimized || isHidden);
 
   // If completely hidden by user preference, provide a subtle unobtrusive reopen pill
   if (isHidden) {
@@ -147,7 +112,7 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
       case 'celebrating':
         return { label: 'Passed!', color: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' };
       case 'unavailable':
-        return { label: 'Connection Error', color: 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30' };
+        return { label: 'AI unavailable', color: 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30' };
       case 'greeting':
         return { label: 'Hey y\'all!', color: 'bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/30' };
       case 'idle':
@@ -169,8 +134,9 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
       )}
     >
       <div className="relative flex flex-col items-end">
+        {!displayMinimized && <button className="text-[10px] text-text-secondary bg-surface border border-border rounded px-2 py-1 mb-1 focus-ring" onClick={() => setMotionPaused(v => !v)} aria-pressed={motionPaused}>{motionPaused ? 'Resume motion' : 'Pause motion'}</button>}
         {/* Responsive Speech Bubble (shows validated coaching observation or status) */}
-        {!isMinimized && !bubbleDismissed && (state === 'explaining' || state === 'celebrating' || state === 'unavailable' || state === 'greeting') && (
+        {!displayMinimized && !bubbleDismissed && (state === 'explaining' || state === 'celebrating' || state === 'unavailable' || state === 'greeting') && (
           <div
             className="mb-2 max-w-[280px] sm:max-w-[340px] bg-surface-elevated/95 dark:bg-stone-900/95 backdrop-blur-md border border-border dark:border-stone-800 rounded-2xl p-3 shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-200 cursor-pointer text-text-primary"
             role="region"
@@ -209,9 +175,9 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-bold text-rose-700 dark:text-rose-400">Connection Interrupted</p>
+                    <p className="font-bold text-rose-700 dark:text-rose-400">Coaching unavailable</p>
                     <p className="text-text-secondary text-[11px] mt-0.5">
-                      Coaching is unavailable. You can continue working and reconnect by reopening this problem.
+                      Coaching is unavailable. Continue working or retry from the Coach tab.
                     </p>
                   </div>
                 </div>
@@ -245,14 +211,14 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
         <div className="group relative flex flex-col items-center">
           {/* Controls Bar */}
           <div className="absolute -top-7 right-2 flex items-center gap-1 bg-surface-elevated/90 dark:bg-stone-900/90 backdrop-blur-xs border border-border/80 dark:border-stone-800 rounded-full px-1.5 py-0.5 shadow-xs opacity-100 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity motion-reduce:transition-none z-10">
-            <button
+            {!compact && <button
               onClick={handleToggleMinimize}
               className="text-text-muted hover:text-text-primary p-0.5 rounded transition-colors"
-              title={isMinimized ? "Expand Mascot" : "Minimize Mascot"}
-              aria-label={isMinimized ? "Expand Mascot" : "Minimize Mascot"}
+              title={displayMinimized ? "Expand Mascot" : "Minimize Mascot"}
+              aria-label={displayMinimized ? "Expand Mascot" : "Minimize Mascot"}
             >
-              {isMinimized ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
-            </button>
+              {displayMinimized ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
+            </button>}
             <button
               onClick={handleHide}
               className="text-text-muted hover:text-text-primary p-0.5 rounded transition-colors"
@@ -277,10 +243,10 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
             aria-label={`DSA AI Coach Mascot: ${stateBadge.label}. Click to open coaching session.`}
             className={cn(
               "relative rounded-full transition-transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer",
-              isMinimized ? "p-1 bg-surface-elevated border border-border shadow-md hover:scale-105" : "hover:scale-102"
+              displayMinimized ? "p-1 bg-surface-elevated border border-border shadow-md hover:scale-105" : "hover:scale-102"
             )}
           >
-            {isMinimized ? (
+            {displayMinimized ? (
               <div className="w-12 h-12 flex items-center justify-center relative">
                 <MascotSvg pose={currentPose} size={48} />
                 <span className={cn(

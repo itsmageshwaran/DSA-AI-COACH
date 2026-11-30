@@ -213,9 +213,9 @@ export const platformApi = {
   },
 
   // Tutor session continuity & agent capabilities
-  getLatestTutorSession: async (exerciseId?: string) => {
+  getLatestTutorSession: async (exerciseId?: string, signal?: AbortSignal) => {
     const q = exerciseId ? `?exercise_id=${encodeURIComponent(exerciseId)}` : '';
-    const res = await fetchWithAuth(`/ai/tutor-sessions/latest${q}`);
+    const res = await fetchWithAuth(`/ai/tutor-sessions/latest${q}`, { signal });
     if (!res.ok) return { session_id: null, messages: [] };
     return res.json();
   },

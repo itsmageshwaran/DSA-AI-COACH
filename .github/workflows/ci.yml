@@ -31,6 +31,8 @@ jobs:
           pip install -r requirements.txt pytest pytest-asyncio httpx ruff mypy
       - name: Run Ruff lint
         run: python -m ruff check src
+      - name: Typecheck backend
+        run: python -m mypy --follow-imports=silent src/
       - name: Run Pytest suite
         run: python -m pytest tests/ -q
       - name: Run deterministic LLM eval gate (mock mode)
@@ -50,8 +52,41 @@ jobs:
         run: npm --prefix frontend ci
       - name: Lint frontend
         run: npm --prefix frontend run lint
+      - name: Test tutor boundaries and deterministic lesson
+        run: |
+          node frontend/tests/stability.test.cjs
+          node frontend/tests/fruit-walkthrough.test.cjs
       - name: Typecheck & build frontend
         run: npm --prefix frontend run build
+
+  miss-minutes-browser:
+    name: Miss Minutes Browser Interaction Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend and pinned browser runner
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend install --no-save --package-lock=false playwright@1.60.0
+          cd frontend
+          npx playwright install --with-deps chromium
+      - name: Build browser verification entry
+        run: node frontend/tests/build-miss-minutes-browser.mjs
+      - name: Verify desktop and mobile lesson interactions
+        run: node frontend/tests/verify-miss-minutes.cjs
+      - name: Save rendered character and session evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miss-minutes-browser-evidence
+          path: scratch/miss-minutes-evidence/
+          retention-days: 14
 
   containers:
     name: Container Image Build Validation

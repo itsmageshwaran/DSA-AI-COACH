@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { DashboardPage } from './pages/DashboardPage';
@@ -10,10 +11,12 @@ import { ProgressPage } from './pages/ProgressPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { JsLabPage } from './pages/JsLabPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+const MissMinutesPreviewPage = lazy(() => import('./pages/MissMinutesPreviewPage').then(module => ({ default: module.MissMinutesPreviewPage })));
 
 function App() {
   return (
     <Routes>
+      {import.meta.env.DEV && <Route path="/dev/miss-minutes" element={<Suspense fallback={<p role="status">Preparing the character workshop...</p>}><MissMinutesPreviewPage /></Suspense>} />}
       <Route path="/login" element={<AuthPage />} />
       <Route path="/auth" element={<AuthPage />} />
       <Route path="/auth/callback" element={<OAuthCallbackPage />} />
