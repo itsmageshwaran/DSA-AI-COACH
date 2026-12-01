@@ -104,3 +104,5 @@ The delivery package includes a SHA-256 manifest and a patch against the inspect
 
 - `frontend/src/features/companion/CharacterLimbs.tsx`
 - `frontend/src/features/companion/rigGeometry.ts`
+
+- `tests/test_websocket_structured_coaching.py` (guardrail warning is nonterminal: complete the mocked coaching exchange before closing the TestClient socket, avoiding cancellation of in-flight persistence during fixture shutdown)
