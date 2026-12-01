@@ -18,6 +18,12 @@ export interface CompanionPose {
   rightEyeOpen: number; // 0 to 1
   leftBrowOffset: number;
   rightBrowOffset: number;
+  leftWristX: number;
+  leftWristY: number;
+  rightWristX: number;
+  rightWristY: number;
+  leftPalmRotation: number;
+  rightPalmRotation: number;
   leftWristAngle: number;
   rightWristAngle: number;
   pupilOffsetX: number; // -1 to 1

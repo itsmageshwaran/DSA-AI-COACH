@@ -20,7 +20,7 @@ The workspace opens the lesson on demand without unmounting the editor. The comp
 
 ## Hands and feet refinement (1 December 2026)
 
-Replaced the disconnected wrist shapes and body-rotated shoes with a shared limb rig. Each glove uses a cuff anchor and a forearm tangent aligned to its palm. Distinct four-digit silhouettes cover open greeting, presenting, pointing, thumbs-up, curled rest and the tucked thinking gesture. Resting hands sit at the hips with curved elbows. Slim dark legs bend through smooth knee curves; rounded white shoes remain level in world space while the clock leans or breathes. A single celebration hop lifts both feet together after a short planted crouch. These changes preserve the existing lesson, face, UI and tutor contracts.
+Replaced the disconnected wrist shapes and body-rotated shoes with a shared limb rig. Each glove uses a cuff anchor and a forearm tangent aligned to its palm. Wrist positions and palm angles are numeric pose channels, so the existing damped transitions move the hand smoothly between tucked and extended gestures. Distinct four-digit silhouettes cover open greeting, presenting, pointing, thumbs-up, curled rest and the tucked thinking gesture. Resting hands sit at the hips with curved elbows. Slim dark legs bend through smooth knee curves; rounded white shoes remain level in world space while the clock leans or breathes. A single celebration hop lifts both feet together after a short planted crouch. These changes preserve the existing lesson, face, UI and tutor contracts.
 
 The development workshop has an optional wrist/foot anchor overlay, off by default. Geometry tests sweep all poses and check grounding and wrist tangency; the browser checks both soles share a level ground line. The local motion preview uses 3x device-pixel density (654x714) rather than enlarging the old 218x238 GIF. No rendering dependency was added.
 
@@ -40,7 +40,7 @@ NIM credentials were present in this process; OpenAI credentials were absent. Ou
 
 - Production frontend: `npm --prefix frontend run build` passed; lesson CSS/JS load separately, main JavaScript approximately 490 kB before gzip.
 - Frontend lint: `npm --prefix frontend run lint` passed with six existing warnings in AuthContext/ThemeContext.
-- Algorithm/pose tests: `node frontend/tests/fruit-walkthrough.test.cjs` passed 5/5; includes all 3,280 arrays with lengths zero through seven over three fruit types, checked against a brute-force oracle and snapshot invariants.
+- Algorithm/pose tests: `node frontend/tests/fruit-walkthrough.test.cjs` passed 6/6; includes all 3,280 arrays with lengths zero through seven over three fruit types, checked against a brute-force oracle and snapshot invariants.
 - Tutor boundary tests: `node frontend/tests/stability.test.cjs` passed 14/14, including account switches, stale responses, timeouts and absent execution evidence.
 - Backend lint: `python -m ruff check src scripts/seed_miss_minutes.py tests/test_miss_minutes.py` passed.
 - Backend types: Mypy with `--follow-imports=silent` passed across all 179 source modules.
@@ -59,7 +59,7 @@ The browser runner needs Playwright (or `PLAYWRIGHT_MODULE_PATH`) and an install
 
 ## CI and remaining acceptance work
 
-The workflow pins the browser job to Ubuntu 24.04 and installs Playwright separately from the locked application dependencies. Revision digest labels use typed query rows so the newer CI Mypy release can verify their string types. The workflow now runs the 14 tutor boundary tests, five algorithm/pose/rig tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
+The workflow pins the browser job to Ubuntu 24.04 and installs Playwright separately from the locked application dependencies. Revision digest labels use typed query rows so the newer CI Mypy release can verify their string types. The workflow now runs the 14 tutor boundary tests, six algorithm/pose/rig tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
 
 1. Sync the original local checkout with the GitHub update after reviewing any local changes. The original local directory was not overwritten. The current GitHub commit and its CI checks are the authoritative remote delivery evidence.
 2. Verify authorized live inference and successful live hint/review/explanation requests with real credentials. Unavailability is already supported and tested.

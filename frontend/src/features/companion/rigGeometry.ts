@@ -19,7 +19,7 @@ export function clockPoint(point: RigPoint, pose: CompanionPose): RigPoint {
   };
 }
 
-export function armRig(side: RigSide, pose: CompanionPose) {
+export function armTarget(side: RigSide, pose: CompanionPose) {
   const angle = ((side < 0 ? pose.leftArmAngle : pose.rightArmAngle) * Math.PI) / 180;
   const hand = side < 0 ? pose.leftHandPose : pose.rightHandPose;
   const wristRoll = side < 0 ? pose.leftWristAngle : pose.rightWristAngle;
@@ -42,6 +42,17 @@ export function armRig(side: RigSide, pose: CompanionPose) {
           : (Math.atan2(wrist.y - shoulder.y, wrist.x - shoulder.x) * 180) / Math.PI +
             90 +
             wristRoll;
+  return { wrist, handRotation };
+}
+
+export function armRig(side: RigSide, pose: CompanionPose) {
+  const shoulder = { x: 120 + side * 49, y: 111 };
+  const wrist =
+    side < 0
+      ? { x: pose.leftWristX, y: pose.leftWristY }
+      : { x: pose.rightWristX, y: pose.rightWristY };
+  const handRotation = side < 0 ? pose.leftPalmRotation : pose.rightPalmRotation;
+  const hand = side < 0 ? pose.leftHandPose : pose.rightHandPose;
   const rotation = (handRotation * Math.PI) / 180;
   const tangent = { x: Math.sin(rotation), y: -Math.cos(rotation) };
   const control1 = { x: shoulder.x + side * 27, y: shoulder.y + 14 };

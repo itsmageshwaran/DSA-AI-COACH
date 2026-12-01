@@ -1,3 +1,4 @@
+import { armTarget } from './rigGeometry';
 import type { CompanionState, CompanionPose } from './types';
 
 export function getCompanionPose(
@@ -17,6 +18,12 @@ export function getCompanionPose(
     rightEyeOpen: blink,
     leftBrowOffset: 0,
     rightBrowOffset: 0,
+    leftWristX: 0,
+    leftWristY: 0,
+    rightWristX: 0,
+    rightWristY: 0,
+    leftPalmRotation: 0,
+    rightPalmRotation: 0,
     leftWristAngle: 0,
     rightWristAngle: 0,
     pupilOffsetX: 0,
@@ -113,5 +120,13 @@ export function getCompanionPose(
       pose.mouthShape = 'concerned';
       break;
   }
+  const left = armTarget(-1, pose);
+  const right = armTarget(1, pose);
+  pose.leftWristX = left.wrist.x;
+  pose.leftWristY = left.wrist.y;
+  pose.rightWristX = right.wrist.x;
+  pose.rightWristY = right.wrist.y;
+  pose.leftPalmRotation = left.handRotation;
+  pose.rightPalmRotation = right.handRotation;
   return pose;
 }

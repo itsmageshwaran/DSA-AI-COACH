@@ -160,6 +160,25 @@ async function run() {
         state,
       );
     }
+    await page.getByLabel('Animation state', { exact: true }).selectOption('idle');
+    await page.waitForTimeout(650);
+    const rightWrist = page.locator('[data-preview-state] [data-rig-wrist="1"]');
+    const wristPosition = () =>
+      rightWrist.evaluate((el) => {
+        const matrix = el.transform.baseVal.consolidate().matrix;
+        return { x: matrix.e, y: matrix.f };
+      });
+    const tuckedStart = await wristPosition();
+    await page.getByLabel('Animation state', { exact: true }).selectOption('thinking');
+    await page.waitForTimeout(100);
+    const movingWrist = await wristPosition();
+    await page.waitForTimeout(650);
+    const tuckedEnd = await wristPosition();
+    assert.ok(Math.hypot(movingWrist.x - tuckedStart.x, movingWrist.y - tuckedStart.y) > 0.5);
+    assert.ok(
+      Math.hypot(movingWrist.x - tuckedEnd.x, movingWrist.y - tuckedEnd.y) > 0.5,
+      'the wrist glides through an intermediate position rather than snapping',
+    );
     const anchorToggle = page.getByLabel('Show wrist and foot anchors');
     assert.equal(await anchorToggle.isChecked(), false);
     await anchorToggle.check();

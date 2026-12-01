@@ -13,7 +13,10 @@ function load(name) {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     },
   );
-  vm.runInNewContext(result.outputText, { exports: module.exports });
+  vm.runInNewContext(result.outputText, {
+    exports: module.exports,
+    require: (name) => load(name.replace('./', '') + '.ts'),
+  });
   return module.exports;
 }
 const { buildFruitWalkthrough, nextWindowAction, FRUIT_EXAMPLES } = load('fruitWalkthrough.ts');
@@ -160,4 +163,28 @@ test('all glove poses join the forearm along the cuff axis, including the tucked
   }
   assert.equal(armRig(1, getCompanionPose('explaining', 0)).hand, 'present');
   assert.equal(armRig(-1, getCompanionPose('idle', 0)).hand, 'hip');
+});
+
+test('wrist position and palm rotation blend continuously between pinned and extended gestures', () => {
+  for (const [from, to] of [
+    ['idle', 'thinking'],
+    ['thinking', 'pointing'],
+    ['pointing', 'idle'],
+  ]) {
+    const start = getCompanionPose(from, 1000);
+    const target = getCompanionPose(to, 1000);
+    const halfway = { ...target };
+    for (const key of Object.keys(target)) {
+      if (typeof target[key] === 'number') halfway[key] = (start[key] + target[key]) / 2;
+    }
+    const before = armRig(1, start),
+      after = armRig(1, target),
+      middle = armRig(1, halfway);
+    assert.ok(Math.abs(middle.wrist.x - (before.wrist.x + after.wrist.x) / 2) < 1e-8);
+    assert.ok(Math.abs(middle.wrist.y - (before.wrist.y + after.wrist.y) / 2) < 1e-8);
+    assert.ok(
+      Math.abs(middle.handRotation - (before.handRotation + after.handRotation) / 2) < 1e-8,
+    );
+    assert.ok(Math.hypot(middle.wrist.x - before.wrist.x, middle.wrist.y - before.wrist.y) > 1);
+  }
 });
