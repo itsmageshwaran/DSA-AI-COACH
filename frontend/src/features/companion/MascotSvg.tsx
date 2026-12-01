@@ -1,75 +1,22 @@
 import { useId } from 'react';
 import type { CompanionPose } from './types';
+import { CharacterArm, CharacterLegs } from './CharacterLimbs';
 
 interface MascotSvgProps {
   pose: CompanionPose;
   size?: number;
   className?: string;
   onClick?: () => void;
+  showRig?: boolean;
 }
-export function MascotSvg({ pose: p, size = 140, className, onClick }: MascotSvgProps) {
+export function MascotSvg({
+  pose: p,
+  size = 140,
+  className,
+  onClick,
+  showRig = false,
+}: MascotSvgProps) {
   const id = useId().replace(/:/g, '');
-  const arm = (side: -1 | 1, angle: number, hand: string, layer: 'arm' | 'hand' = 'arm') => {
-    const rad = (angle * Math.PI) / 180;
-    const sx = 120 + side * 51;
-    const sy = 111;
-    const hx = hand === 'chin' ? 138 : sx + side * Math.cos(rad) * 37;
-    const hy = hand === 'chin' ? 140 : sy - Math.sin(rad) * 37;
-    const bend = `M${sx} ${sy} Q${sx + side * 31} ${sy + 28} ${hx} ${hy}`;
-    return (
-      <g key={side}>
-        {layer === 'arm' && (
-          <>
-            <path d={bend} fill="none" stroke="#612e13" strokeWidth="10" strokeLinecap="round" />
-            <path d={bend} fill="none" stroke="#f8ad43" strokeWidth="6" strokeLinecap="round" />
-          </>
-        )}
-        {layer === 'hand' && (
-          <g
-            transform={`translate(${hx} ${hy}) scale(${side} 1) rotate(${(hand === 'chin' ? -15 : -angle) + (side < 0 ? p.leftWristAngle : p.rightWristAngle)})`}
-          >
-            <path d="M-5 4 L-5 -3 L1 -4 L4 4 Z" fill="#edcca0" stroke="#6b3d22" strokeWidth="1.5" />
-            {hand === 'chin' || hand === 'rest' ? (
-              <path
-                d="M0 2 Q-4 -4 0 -7 Q4 -9 7 -5 Q9 -11 14 -8 Q20 -10 22 -4 L21 6 Q15 14 5 10Z"
-                fill="#fff7e8"
-                stroke="#6b3d22"
-                strokeWidth="1.5"
-              />
-            ) : hand === 'point' ? (
-              <path
-                d="M0 -4 Q0 -10 6 -10 L22 -10 Q27 -10 26 -6 L12 -4 Q19 -2 16 3 Q18 8 12 10 L5 9 Q0 7 0 -4Z"
-                fill="#fff7e8"
-                stroke="#6b3d22"
-                strokeWidth="1.5"
-              />
-            ) : hand === 'cheer' ? (
-              <path
-                d="M1 3 Q-3 -4 1 -6 Q5 -8 7 -3 L8 -15 Q12 -19 14 -14 L13 -4 Q23 -8 23 0 L20 9 Q10 15 1 3Z"
-                fill="#fff7e8"
-                stroke="#6b3d22"
-                strokeWidth="1.5"
-              />
-            ) : (
-              <path
-                d="M1 3 Q-7 -1 -6 -6 Q-4 -9 2 -4 L2 -15 Q5 -20 8 -14 L9 -5 L11 -17 Q15 -20 16 -14 L15 -4 L19 -13 Q23 -15 24 -9 L21 2 Q18 14 9 12 Q3 10 1 3Z"
-                fill="#fff7e8"
-                stroke="#6b3d22"
-                strokeWidth="1.5"
-              />
-            )}
-            <path
-              d="M7 3 Q11 0 15 2 M7 6 Q11 3 15 5"
-              fill="none"
-              stroke="#c79a65"
-              strokeWidth="1"
-              strokeLinecap="round"
-            />
-          </g>
-        )}
-      </g>
-    );
-  };
   const worried = p.mouthShape === 'concerned';
   const open = p.mouthShape === 'open-o' || p.mouthShape === 'speaking-open';
   return (
@@ -103,44 +50,15 @@ export function MascotSvg({ pose: p, size = 140, className, onClick }: MascotSvg
           <ellipse cx="137" cy="96" rx="12" ry={18 * p.rightEyeOpen} />
         </clipPath>
       </defs>
-      <ellipse cx="120" cy="228" rx="47" ry="5" fill="#f3aa43" opacity=".12" />
-      <ellipse cx="120" cy="227" rx="30" ry="2" fill="#f3aa43" opacity=".22" />
+      <ellipse cx="120" cy="221" rx="47" ry="5" fill="#f3aa43" opacity=".12" />
+      <ellipse cx="120" cy="220" rx="30" ry="2" fill="#f3aa43" opacity=".22" />
+      <CharacterLegs pose={p} showRig={showRig} />
       <g
         transform={`translate(120 ${115 + p.bodyOffsetY}) rotate(${p.rotation}) scale(${p.bodyScaleX} ${p.bodyScaleY}) translate(-120 -115)`}
       >
         <circle cx="123" cy="110" r="62" fill="#f2a236" opacity=".17" filter={`url(#${id}glow)`} />
-        {[-1, 1].map((side) => (
-          <g
-            key={side}
-            transform={`translate(0 ${side < 0 ? p.leftLegOffsetY : p.rightLegOffsetY})`}
-          >
-            <path
-              d={`M${120 + side * 21} 156 Q${120 + side * 24} 181 ${120 + side * 20} 209`}
-              fill="none"
-              stroke="#683d25"
-              strokeWidth="9"
-              strokeLinecap="round"
-            />
-            <path
-              d={`M${120 + side * 21} 156 Q${120 + side * 24} 181 ${120 + side * 20} 209`}
-              fill="none"
-              stroke="#f8ad43"
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-            <g transform={`translate(${120 + side * 21} 210) scale(${side} 1)`}>
-              <path
-                d="M-8 -5 Q3 -12 10 -5 Q12 0 23 0 Q30 4 25 10 L-9 10 Q-13 5 -8 -5Z"
-                fill="#fff7e8"
-                stroke="#6b3d22"
-                strokeWidth="2"
-              />
-              <path d="M-9 9 L25 9 M0 -3 L8 -2 M1 0 L9 1" stroke="#b48859" strokeWidth="1.5" />
-            </g>
-          </g>
-        ))}
-        {arm(-1, p.leftArmAngle, p.leftHandPose)}
-        {arm(1, p.rightArmAngle, p.rightHandPose)}
+        <CharacterArm side={-1} pose={p} layer="arm" />
+        <CharacterArm side={1} pose={p} layer="arm" />
         <circle cx="125" cy="110" r="58" fill="#a85a21" stroke="#773d1b" strokeWidth="2" />
         <circle cx="120" cy="108" r="58" fill={`url(#${id}rim)`} stroke="#5b321b" strokeWidth="2" />
         <circle
@@ -250,8 +168,8 @@ export function MascotSvg({ pose: p, size = 140, className, onClick }: MascotSvg
             <path d="M108 129 Q120 134 133 129 L130 133 Q120 137 111 133Z" fill="#fff5dd" />
           </g>
         )}
-        {arm(-1, p.leftArmAngle, p.leftHandPose, 'hand')}
-        {arm(1, p.rightArmAngle, p.rightHandPose, 'hand')}
+        <CharacterArm side={-1} pose={p} layer="hand" showRig={showRig} />
+        <CharacterArm side={1} pose={p} layer="hand" showRig={showRig} />
       </g>
     </svg>
   );

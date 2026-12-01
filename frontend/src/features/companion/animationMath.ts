@@ -25,8 +25,10 @@ export function getCompanionPose(
     mouthOpen: 0,
     leftArmAngle: -48,
     rightArmAngle: -48,
-    leftHandPose: 'rest',
-    rightHandPose: 'rest',
+    leftHandPose: 'hip',
+    rightHandPose: 'hip',
+    leftKneeBend: 3,
+    rightKneeBend: 3,
     leftLegOffsetY: 0,
     rightLegOffsetY: 0,
   };
@@ -42,6 +44,8 @@ export function getCompanionPose(
       pose.mouthShape = 'wide-smile';
       break;
     case 'thinking':
+      pose.leftKneeBend = 2;
+      pose.rightKneeBend = 8;
       pose.leftBrowOffset = 2;
       pose.rightBrowOffset = -4;
       pose.rotation = -5;
@@ -58,7 +62,7 @@ export function getCompanionPose(
         ? -8
         : -8 + Math.sin(t * 4 - 0.7) * 8 * Math.exp(-t / 1.5);
       pose.rightArmAngle = 18 + gesture * 5;
-      pose.rightHandPose = 'wave';
+      pose.rightHandPose = 'present';
       pose.leftArmAngle = -24;
       pose.mouthShape = 'speaking-open';
       pose.mouthOpen = reducedMotion ? 0.25 : (0.25 + Math.sin(t * 9) * 0.2) * Math.exp(-t / 6);
@@ -86,7 +90,16 @@ export function getCompanionPose(
       pose.leftHandPose = 'cheer';
       pose.rightHandPose = 'cheer';
       pose.mouthShape = 'wide-smile';
-      pose.bodyOffsetY = reducedMotion ? 0 : -Math.sin((Math.min(t, 0.8) / 0.8) * Math.PI) * 7;
+      {
+        const anticipation = !reducedMotion && t < 0.14 ? Math.sin((t / 0.14) * Math.PI) * 2.2 : 0;
+        const jump =
+          !reducedMotion && t >= 0.14 && t < 0.94 ? -Math.sin(((t - 0.14) / 0.8) * Math.PI) * 7 : 0;
+        pose.bodyOffsetY = anticipation + jump;
+        pose.leftLegOffsetY = jump;
+        pose.rightLegOffsetY = jump;
+        pose.leftKneeBend = 4 + anticipation * 1.5;
+        pose.rightKneeBend = pose.leftKneeBend;
+      }
       pose.rotation = gesture * 3;
       break;
     case 'error':

@@ -18,6 +18,14 @@ The complete Fruit Into Baskets session includes five examples, deterministic ex
 
 The workspace opens the lesson on demand without unmounting the editor. The companion automatically docks while the mobile Code tab is active or the editor has focus, preserving editing space. Keyboard focus is contained in the dialog and restored on close. Motion can be paused and the character minimized. Reduced motion uses static informative poses. Hidden tabs stop animation and replay. Animation frames, timers, visibility/resize listeners, observers and history fetches are cleaned up. No voice or microphone feature was added.
 
+## Hands and feet refinement (1 December 2026)
+
+Replaced the disconnected wrist shapes and body-rotated shoes with a shared limb rig. Each glove uses a cuff anchor and a forearm tangent aligned to its palm. Distinct four-digit silhouettes cover open greeting, presenting, pointing, thumbs-up, curled rest and the tucked thinking gesture. Resting hands sit at the hips with curved elbows. Slim dark legs bend through smooth knee curves; rounded white shoes remain level in world space while the clock leans or breathes. A single celebration hop lifts both feet together after a short planted crouch. These changes preserve the existing lesson, face, UI and tutor contracts.
+
+The development workshop has an optional wrist/foot anchor overlay, off by default. Geometry tests sweep all poses and check grounding and wrist tangency; the browser checks both soles share a level ground line. The local motion preview uses 3x device-pixel density (654x714) rather than enlarging the old 218x238 GIF. No rendering dependency was added.
+
+The supplied screenshots and saved reference frames informed this revision. The linked Fandom page and YouTube segment at 1:36 could not be played/read here; exact animation fidelity to that full segment remains unverified. Browser verification still uses declared fixture transport, not live inference.
+
 ## Coaching integration
 
 Existing authenticated tutor actions, quotas, structured schemas and SQL session storage are reused. Contextual hints and explanation checks send bounded student-reported lesson data through the guarded user-question channel, separately from editor code and execution results. The backend rejects malformed pointers, oversized context and unexpected execution-shaped fields.
@@ -32,13 +40,13 @@ NIM credentials were present in this process; OpenAI credentials were absent. Ou
 
 - Production frontend: `npm --prefix frontend run build` passed; lesson CSS/JS load separately, main JavaScript approximately 490 kB before gzip.
 - Frontend lint: `npm --prefix frontend run lint` passed with six existing warnings in AuthContext/ThemeContext.
-- Algorithm/pose tests: `node frontend/tests/fruit-walkthrough.test.cjs` passed 3/3; includes all 3,280 arrays with lengths zero through seven over three fruit types, checked against a brute-force oracle and snapshot invariants.
+- Algorithm/pose tests: `node frontend/tests/fruit-walkthrough.test.cjs` passed 5/5; includes all 3,280 arrays with lengths zero through seven over three fruit types, checked against a brute-force oracle and snapshot invariants.
 - Tutor boundary tests: `node frontend/tests/stability.test.cjs` passed 14/14, including account switches, stale responses, timeouts and absent execution evidence.
 - Backend lint: `python -m ruff check src scripts/seed_miss_minutes.py tests/test_miss_minutes.py` passed.
 - Backend types: Mypy with `--follow-imports=silent` passed across all 179 source modules.
 - Backend focused suite: 7/7 new tests passed, including additive seeding, ownership, guarded explanation data, persistence and the actual authenticated history API. Windows asyncio normally creates a loopback wakeup socket, which this sandbox blocks. These tests used a test-only IOCP loop with timer wakeups, without enabling networking or changing application code. The adapter remains in `scratch/run_local_focused.py`; the usual command outside the sandbox is `python -m pytest tests/test_miss_minutes.py -q`.
 - Real Chromium rendered and exercised the product components at desktop 1440x1000 / workspace 1440x900 and mobile 390x844, including light/dark themes, all nine states, pose changes, pause, simulated hidden-tab cleanup, reduced motion, predictions, replay, backward navigation, empty input, reflection, focus trapping, persistence, unchanged drafts, hints/review payloads and explicit AI-unavailable behavior. No horizontal page overflow or uncaught page errors remained.
-- Browser transport used intercepted HTTP/WebSocket fixtures, with Monaco assets served from the installed package. This verifies actual browser rendering and frontend integration, not a live-network full-stack deployment or model call. Separate backend tests exercised real local SQL and ASGI services. A broader legacy suite was attempted but interrupted under the sandbox's event-loop/runtime restrictions; no full-suite pass is claimed.
+- Browser transport used intercepted HTTP/WebSocket fixtures, with Monaco assets served from the installed package. This verifies actual browser rendering and frontend integration, not a live-network full-stack deployment or model call. Separate backend tests exercised real local SQL and ASGI services. The preceding GitHub commit `37726194c88e1372e04cd09e06d850e029efe212` passed the full backend suite (198 tests), Mypy, deterministic evals (14/14), browser and container gates in run `46483758015`. Check the new commit\'s Actions run for this revision\'s remote results.
 
 Reproduce browser checks with:
 
@@ -51,7 +59,7 @@ The browser runner needs Playwright (or `PLAYWRIGHT_MODULE_PATH`) and an install
 
 ## CI and remaining acceptance work
 
-The workflow pins the browser job to Ubuntu 24.04 and installs Playwright separately from the locked application dependencies. Revision digest labels use typed query rows so the newer CI Mypy release can verify their string types. The workflow now runs the 14 tutor boundary tests, three algorithm/pose tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
+The workflow pins the browser job to Ubuntu 24.04 and installs Playwright separately from the locked application dependencies. Revision digest labels use typed query rows so the newer CI Mypy release can verify their string types. The workflow now runs the 14 tutor boundary tests, five algorithm/pose/rig tests and a dedicated real-Chromium desktop/mobile interaction gate. Rendered evidence is uploaded as the `miss-minutes-browser-evidence` artifact. Browser API/WebSocket transport is a declared fixture; the full backend test job exercises the separate application services. Existing container build gates remain enabled.
 
 1. Sync the original local checkout with the GitHub update after reviewing any local changes. The original local directory was not overwritten. The current GitHub commit and its CI checks are the authoritative remote delivery evidence.
 2. Verify authorized live inference and successful live hint/review/explanation requests with real credentials. Unavailability is already supported and tested.
@@ -93,3 +101,6 @@ The delivery package includes a SHA-256 manifest and a patch against the inspect
 - `.github/workflows/ci.yml`
 
 - `src/infrastructure/worker/scheduler.py` (CI type compatibility; summary behavior preserved)
+
+- `frontend/src/features/companion/CharacterLimbs.tsx`
+- `frontend/src/features/companion/rigGeometry.ts`

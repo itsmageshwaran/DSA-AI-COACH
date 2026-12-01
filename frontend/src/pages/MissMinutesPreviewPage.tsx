@@ -8,6 +8,7 @@ import { ThemeToggle } from '../components/ui/ThemeToggle';
 export function MissMinutesPreviewPage() {
   const [state, setState] = useState<CompanionState>('greeting');
   const [paused, setPaused] = useState(false);
+  const [showRig, setShowRig] = useState(false);
   const pose = useCharacterPose(state, paused);
   const states: CompanionState[] = [
     'greeting',
@@ -41,7 +42,7 @@ export function MissMinutesPreviewPage() {
           <aside>
             <div className="border border-border bg-surface rounded-lg p-5">
               <div className="flex justify-center" data-preview-state={state}>
-                <MascotSvg pose={pose} size={220} />
+                <MascotSvg pose={pose} size={220} showRig={showRig} />
               </div>
               <label htmlFor="preview-state" className="block text-xs mb-2 text-text-secondary">
                 Animation state
@@ -63,6 +64,14 @@ export function MissMinutesPreviewPage() {
               >
                 {paused ? 'Resume preview motion' : 'Pause preview motion'}
               </button>
+              <label className="flex items-center gap-2 text-xs mt-3">
+                <input
+                  type="checkbox"
+                  checked={showRig}
+                  onChange={(event) => setShowRig(event.target.checked)}
+                />
+                Show wrist and foot anchors
+              </label>
               <p className="text-xs text-text-secondary mt-4 leading-relaxed">
                 2D vector rig · curved limbs · expression controls · damped pose transitions. System
                 reduced motion takes priority.

@@ -130,7 +130,10 @@ async function run() {
     timeout: 20000,
   });
   try {
-    const desktop = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const desktop = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      deviceScaleFactor: Number(process.env.MISS_MINUTES_CAPTURE_SCALE || 1),
+    });
     const { page, errors } = await setup(desktop);
     await page.goto('http://localhost/dev/miss-minutes');
     await page.getByRole('heading', { name: 'Two baskets. One moving window.' }).waitFor();
@@ -157,11 +160,34 @@ async function run() {
         state,
       );
     }
+    const anchorToggle = page.getByLabel('Show wrist and foot anchors');
+    assert.equal(await anchorToggle.isChecked(), false);
+    await anchorToggle.check();
+    await page
+      .locator('[data-preview-state]')
+      .screenshot({ path: path.join(output, 'rig-anchors.png') });
+    await anchorToggle.uncheck();
+    for (const state of ['idle', 'thinking', 'pointing']) {
+      await page.getByLabel('Animation state', { exact: true }).selectOption(state);
+      await page.waitForTimeout(600);
+      const soles = await page.locator('[data-preview-state] [data-rig-foot]').evaluateAll((feet) =>
+        feet.map((foot) => {
+          const matrix = foot.getCTM();
+          return { x: matrix.b, y: matrix.d * 12 + matrix.f };
+        }),
+      );
+      assert.equal(soles.length, 2);
+      assert.ok(
+        soles.every((sole) => Math.abs(sole.x) < 1e-8),
+        'shoe soles stay level',
+      );
+      assert.ok(Math.abs(soles[0].y - soles[1].y) < 0.01, 'both soles share the ground');
+    }
     await page.getByLabel('Animation state', { exact: true }).selectOption('greeting');
     const motionFrames = [];
     for (const state of ['greeting', 'thinking', 'pointing', 'celebrating', 'unavailable']) {
       await page.getByLabel('Animation state', { exact: true }).selectOption(state);
-      for (let frame = 0; frame < 7; frame++) {
+      for (let frame = 0; frame < 12; frame++) {
         await page.waitForTimeout(100);
         const name = `motion-${String(motionFrames.length).padStart(2, '0')}.png`;
         await page.locator('[data-preview-state]').screenshot({ path: path.join(output, name) });
@@ -267,7 +293,11 @@ async function run() {
     await p.goto(`http://localhost/workspace/${exerciseId}`);
     await p.getByRole('button', { name: 'Guided walkthrough', exact: true }).click();
     await p.getByRole('dialog').waitFor();
-    await p.getByText('Connection ready. Provider availability is checked when you request coaching.', { exact: true }).waitFor();
+    await p
+      .getByText('Connection ready. Provider availability is checked when you request coaching.', {
+        exact: true,
+      })
+      .waitFor();
     assert.equal(
       await p
         .getByRole('button', { name: 'Back to my code' })
@@ -330,7 +360,10 @@ async function run() {
     await freezeSnapshot(p, 'mobile-workspace-code.png');
     await p.getByRole('button', { name: 'Guided walkthrough', exact: true }).click();
     await p.getByRole('button', { name: 'Review my code', exact: true }).click();
-    await p.getByText('AI coaching is unavailable. Walkthrough remains usable.', { exact: false }).first().waitFor();
+    await p
+      .getByText('AI coaching is unavailable. Walkthrough remains usable.', { exact: false })
+      .first()
+      .waitFor();
     assert.equal(integrated.coaching.length, 2);
     assert.equal(integrated.coaching[1].action, 'code_auditor');
     assert.equal(integrated.coaching[1].code, studentCode);

@@ -26,8 +26,10 @@ export interface CompanionPose {
   mouthOpen: number; // 0 to 1
   leftArmAngle: number; // degrees
   rightArmAngle: number;
-  leftHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'scratch';
-  rightHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'chin';
+  leftHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'scratch' | 'present' | 'hip';
+  rightHandPose: 'wave' | 'point' | 'rest' | 'cheer' | 'chin' | 'present' | 'hip';
+  leftKneeBend: number;
+  rightKneeBend: number;
   leftLegOffsetY: number;
   rightLegOffsetY: number;
 }

@@ -99,3 +99,65 @@ test('every animation state has finite bounded poses, and reduced motion is inde
   assert.equal(getCompanionPose('unavailable', 0).mouthShape, 'concerned');
   assert.ok(Math.abs(getCompanionPose('celebrating', 5000).bodyOffsetY) < 0.001);
 });
+
+const { armRig, legRig, clockPoint, SOLE_Y } = load('rigGeometry.ts');
+test('feet stay planted through body tilts and breathing; celebration lifts both feet together', () => {
+  for (const state of [
+    'greeting',
+    'idle',
+    'thinking',
+    'explaining',
+    'pointing',
+    'encouragement',
+    'celebrating',
+    'error',
+    'unavailable',
+  ]) {
+    for (let time = 0; time <= 3000; time += 37) {
+      const pose = getCompanionPose(state, time);
+      const feet = [-1, 1].map((side) => legRig(side, pose));
+      for (const foot of feet) {
+        assert.ok(Number.isFinite(foot.hip.x) && Number.isFinite(foot.knee.y));
+        assert.ok(foot.hip.y < foot.knee.y && foot.knee.y < foot.ankle.y);
+        assert.ok(foot.soleY <= SOLE_Y);
+        if (state !== 'celebrating' || time >= 940) assert.equal(foot.soleY, SOLE_Y);
+      }
+      assert.equal(feet[0].soleY, feet[1].soleY);
+    }
+  }
+  const tilted = { ...getCompanionPose('idle', 0), rotation: 90, bodyOffsetY: 4 };
+  const hip = clockPoint({ x: 141, y: 157 }, tilted);
+  assert.ok(Math.abs(hip.x - 78) < 1e-9);
+  assert.ok(Math.abs(hip.y - 140) < 1e-9);
+  assert.equal(legRig(1, tilted).soleY, SOLE_Y);
+});
+
+test('all glove poses join the forearm along the cuff axis, including the tucked thinking hand', () => {
+  for (const state of [
+    'greeting',
+    'idle',
+    'thinking',
+    'explaining',
+    'pointing',
+    'encouragement',
+    'celebrating',
+    'unavailable',
+  ]) {
+    for (let time = 0; time < 1600; time += 41) {
+      const pose = getCompanionPose(state, time);
+      for (const side of [-1, 1]) {
+        const arm = armRig(side, pose);
+        const dx = arm.wrist.x - arm.control2.x;
+        const dy = arm.wrist.y - arm.control2.y;
+        const angle = (arm.handRotation * Math.PI) / 180;
+        assert.ok(Math.abs(dx * -Math.cos(angle) - dy * Math.sin(angle)) < 1e-8);
+        assert.ok(dx * Math.sin(angle) - dy * Math.cos(angle) > 0);
+        assert.ok(Math.hypot(dx, dy) > 10);
+        assert.ok(arm.wrist.x > 20 && arm.wrist.x < 220);
+        assert.ok(arm.wrist.y > 40 && arm.wrist.y < 170);
+      }
+    }
+  }
+  assert.equal(armRig(1, getCompanionPose('explaining', 0)).hand, 'present');
+  assert.equal(armRig(-1, getCompanionPose('idle', 0)).hand, 'hip');
+});
