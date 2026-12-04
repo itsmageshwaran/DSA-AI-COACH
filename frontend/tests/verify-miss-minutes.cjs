@@ -315,6 +315,36 @@ async function run() {
     const integrated = await setup(workspace, true),
       p = integrated.page;
     await p.goto(`http://localhost/workspace/${exerciseId}`);
+    const mascotDock = p.locator('[data-companion-mini]');
+    const mascotSvg = mascotDock.locator('svg');
+    await mascotSvg.evaluate((svg) => { window.__originalMascotSvg = svg; });
+    await p.getByRole('button', { name: 'Minimize Mascot' }).click();
+    await p.waitForTimeout(120);
+    const shrinkingWidth = (await mascotDock.boundingBox()).width;
+    assert.ok(shrinkingWidth >= 48 && shrinkingWidth <= 135);
+    assert.ok(
+      await mascotSvg.evaluate((svg) => parseFloat(getComputedStyle(svg.parentElement.parentElement).transitionDuration) >= 0.5),
+      'the clock rotates and scales through a half-second transition',
+    );
+    assert.match(await mascotSvg.locator('..').locator('..').getAttribute('style'), /rotate\(360deg\) scale\(0\.5\)/);
+    await freezeSnapshot(p, 'desktop-mascot-shrinking.png');
+    await p.waitForTimeout(520);
+    assert.equal(await mascotDock.getAttribute('data-companion-mini'), 'true');
+    assert.ok((await mascotDock.boundingBox()).width <= 49);
+    assert.equal(await mascotSvg.evaluate((svg) => svg === window.__originalMascotSvg), true);
+    await freezeSnapshot(p, 'desktop-mascot-minimized.png');
+    await p.getByRole('button', { name: 'Expand Mascot' }).click();
+    await p.waitForTimeout(520);
+    assert.equal(await mascotDock.getAttribute('data-companion-mini'), 'false');
+    assert.equal(await mascotSvg.evaluate((svg) => svg === window.__originalMascotSvg), true);
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.getByRole('button', { name: 'Minimize Mascot' }).click();
+    assert.ok(
+      await mascotDock.evaluate((dock) => parseFloat(getComputedStyle(dock).transitionDuration) < 0.001),
+      'reduced motion removes the swirl transition',
+    );
+    await p.getByRole('button', { name: 'Expand Mascot' }).click();
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
     await p.getByRole('button', { name: 'Guided walkthrough', exact: true }).click();
     await p.getByRole('dialog').waitFor();
     await p
@@ -343,6 +373,7 @@ async function run() {
     await p.getByRole('button', { name: 'Next', exact: true }).click();
     await p.keyboard.press('Escape');
     await p.locator('[data-code-editor] textarea').first().focus();
+    await p.waitForTimeout(550);
     const editingDock = await p.getByRole('button', { name: /DSA AI Coach Mascot:/ }).boundingBox();
     assert.ok(editingDock.height < 100);
     await p.reload();
@@ -439,6 +470,7 @@ async function run() {
     await noOverflow(p);
     await p.getByRole('button', { name: 'Code', exact: true }).click();
     assert.equal(await p.getByRole('region', { name: 'Mascot Coaching Message' }).count(), 0);
+    await p.waitForTimeout(550);
     const dock = await p.getByRole('button', { name: /DSA AI Coach Mascot:/ }).boundingBox();
     assert.ok(dock.height < 100);
     await freezeSnapshot(p, 'mobile-workspace-code.png');

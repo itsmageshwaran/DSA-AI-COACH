@@ -229,7 +229,7 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
             </button>
           </div>
 
-          {/* Interactive Mascot SVG / Mini Mascot */}
+          {/* Keep one SVG mounted while its dock closes around the clock face. */}
           <div
             onClick={onOpenCoach}
             onKeyDown={(e) => {
@@ -241,33 +241,47 @@ export const AnimatedCompanion: React.FC<AnimatedCompanionProps> = ({
             tabIndex={0}
             role="button"
             aria-label={`DSA AI Coach Mascot: ${stateBadge.label}. Click to open coaching session.`}
+            data-companion-mini={displayMinimized}
             className={cn(
-              "relative rounded-full transition-transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer",
-              displayMinimized ? "p-1 bg-surface-elevated border border-border shadow-md hover:scale-105" : "hover:scale-102"
+              "relative flex items-center justify-center overflow-hidden rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-500 transition-[width,height,background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              displayMinimized
+                ? "w-12 h-12 bg-surface-elevated border border-border shadow-md"
+                : "w-[135px] h-[170px] border border-transparent"
             )}
           >
-            {displayMinimized ? (
-              <div className="w-12 h-12 flex items-center justify-center relative">
-                <MascotSvg pose={currentPose} size={48} />
-                <span className={cn(
-                  "absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-surface flex items-center justify-center text-[8px]",
-                  state === 'celebrating' ? 'bg-emerald-500' :
-                  state === 'thinking' ? 'bg-amber-500' :
-                  state === 'explaining' ? 'bg-blue-500' :
-                  state === 'unavailable' ? 'bg-rose-500' : 'bg-orange-500'
-                )} />
-              </div>
-            ) : (
-              <div className="flex flex-col items-center">
+            <div
+              className="absolute left-1/2 top-1/2 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              style={{
+                transform: displayMinimized
+                  ? 'translate(-50%, calc(-50% + 5px)) rotate(360deg) scale(0.5)'
+                  : 'translate(-50%, -50%) rotate(0deg) scale(1)',
+              }}
+            >
+              <div
+                className="transition-[clip-path] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{ clipPath: displayMinimized ? 'circle(34px at 50% 41.5%)' : 'circle(100% at 50% 41.5%)' }}
+              >
                 <MascotSvg pose={currentPose} size={135} />
-                <div className={cn(
-                  "mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border backdrop-blur-xs tracking-wide shadow-xs transition-colors",
-                  stateBadge.color
-                )}>
-                  {stateBadge.label}
-                </div>
               </div>
-            )}
+            </div>
+            <span
+              className={cn(
+                "absolute bottom-0 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold border backdrop-blur-xs tracking-wide shadow-xs transition-opacity duration-150 motion-reduce:transition-none",
+                displayMinimized ? "opacity-0 pointer-events-none" : "opacity-100",
+                stateBadge.color
+              )}
+              aria-hidden={displayMinimized}
+            >
+              {stateBadge.label}
+            </span>
+            <span className={cn(
+              "absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-surface pointer-events-none transition-opacity duration-150 motion-reduce:transition-none",
+              displayMinimized ? "opacity-100 delay-300 motion-reduce:delay-0" : "opacity-0 delay-0",
+              state === 'celebrating' ? 'bg-emerald-500' :
+              state === 'thinking' ? 'bg-amber-500' :
+              state === 'explaining' ? 'bg-blue-500' :
+              state === 'unavailable' ? 'bg-rose-500' : 'bg-orange-500'
+            )} />
           </div>
         </div>
       </div>
