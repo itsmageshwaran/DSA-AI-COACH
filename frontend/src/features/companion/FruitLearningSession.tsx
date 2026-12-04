@@ -21,6 +21,8 @@ import {
 import type { WindowAction } from './fruitWalkthrough';
 import type { CompanionState } from './types';
 import './learningSession.css';
+import { CoachMarkdown } from '../../components/ui/CoachMarkdown';
+import type { Message } from '../auth/useTutorWebSocket';
 
 interface SessionProgress {
   version: 1;
@@ -47,6 +49,9 @@ interface Props {
   onReview?: () => void;
   onHint?: (context: FruitCoachContext) => void;
   coachError?: string | null;
+  coachReply?: Message;
+  coachContextLabel?: string;
+  onReconnect?: () => void;
   coachStatus?: string;
   busy?: boolean;
   preview?: boolean;
@@ -97,6 +102,9 @@ function FruitSessionBody({
   onHint,
   coachStatus,
   coachError,
+  coachReply,
+  coachContextLabel,
+  onReconnect,
   busy,
   preview,
 }: Props & { storageKey: string | null }) {
@@ -105,6 +113,7 @@ function FruitSessionBody({
   const [minimized, setMinimized] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [feedbackStep, setFeedbackStep] = useState<number | null>(null);
   const [replaying, setReplaying] = useState(false);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const focusRef = useRef<HTMLDivElement | null>(null);
@@ -117,7 +126,7 @@ function FruitSessionBody({
   const invalid = Object.keys(frame.counts).length > 2;
   const done = frame.action === 'finish';
   const windowLength = Math.max(0, frame.right - frame.left + 1);
-  const state: CompanionState =
+  const lessonState: CompanionState =
     progress.correct === false
       ? 'thinking'
       : progress.correct === true
@@ -129,6 +138,16 @@ function FruitSessionBody({
             : invalid
               ? 'pointing'
               : 'explaining';
+  const state: CompanionState =
+    feedbackStep !== progress.step
+      ? lessonState
+      : busy
+        ? 'thinking'
+        : coachError
+          ? 'unavailable'
+          : coachReply
+            ? 'explaining'
+            : lessonState;
   const pose = useCharacterPose(
     state,
     paused || minimized,
@@ -246,6 +265,7 @@ function FruitSessionBody({
           value={progress.example}
           onChange={(e) => {
             setReplaying(false);
+            setFeedbackStep(null);
             setShowExplanation(false);
             setProgress({ ...initialProgress, example: Number(e.target.value) });
           }}
@@ -391,6 +411,7 @@ function FruitSessionBody({
         <button
           onClick={() => {
             setReplaying(false);
+            setFeedbackStep(null);
             setShowExplanation(false);
             setProgress((p) => ({ ...initialProgress, example: p.example }));
           }}
@@ -477,7 +498,10 @@ function FruitSessionBody({
           </p>
           <div className="mm-navigation">
             <button
-              onClick={() => onHint?.(requestContext())}
+              onClick={() => {
+                setFeedbackStep(progress.step);
+                onHint?.(requestContext());
+              }}
               disabled={
                 !onHint ||
                 busy ||
@@ -485,21 +509,79 @@ function FruitSessionBody({
                 (done && !progress.reflection.trim())
               }
             >
-              {done ? 'Check my explanation with AI' : 'Ask for a coaching hint'}
+              {done
+                ? 'Check my explanation with AI'
+                : coachError
+                  ? 'Try coaching again'
+                  : 'Ask for a coaching hint'}
             </button>
-            <button onClick={onReview} disabled={!onReview || busy || coachStatus !== 'connected'}>
+            <button
+              onClick={() => {
+                setFeedbackStep(progress.step);
+                onReview?.();
+              }}
+              disabled={!onReview || busy || coachStatus !== 'connected'}
+            >
               Review my code
             </button>
           </div>
           <small role={coachError ? 'status' : undefined}>
             {coachError
-              ? 'AI coaching unavailable. You can retry from the Coach tab; this walkthrough remains available.'
+              ? 'AI coaching unavailable. You can retry here; this walkthrough remains available.'
               : busy
                 ? 'Preparing coaching…'
                 : coachStatus === 'connected'
                   ? 'Connection ready. Provider availability is checked when you request coaching.'
                   : 'AI coaching is disconnected. The walkthrough remains available.'}
           </small>
+          {coachStatus !== 'connected' && onReconnect && (
+            <button
+              className="mm-text-button"
+              onClick={onReconnect}
+              disabled={coachStatus === 'connecting'}
+            >
+              {coachStatus === 'connecting' ? 'Connecting coach...' : 'Reconnect coach'}
+            </button>
+          )}
+          {coachContextLabel && (
+            <section
+              className="mm-coach-feedback"
+              aria-label="AI coaching feedback"
+              aria-live="polite"
+              aria-busy={!!busy}
+            >
+              <h4>Miss Minutes coaching</h4>
+              <p className="mm-coach-context">{coachContextLabel}</p>
+              {coachError ? (
+                <p role="status">AI coaching is unavailable. Walkthrough remains usable.</p>
+              ) : busy && !coachReply ? (
+                <p role="status">Miss Minutes is considering your question...</p>
+              ) : coachReply?.structured ? (
+                <dl>
+                  <dt>What I notice</dt>
+                  <dd>{coachReply.structured.observation}</dd>
+                  <dt>Think about this</dt>
+                  <dd>{coachReply.structured.key_question}</dd>
+                  <dt>A small hint</dt>
+                  <dd>{coachReply.structured.hint}</dd>
+                  {!!coachReply.structured.sources?.length && (
+                    <>
+                      <dt>Sources</dt>
+                      <dd>{coachReply.structured.sources.join(', ')}</dd>
+                    </>
+                  )}
+                </dl>
+              ) : coachReply ? (
+                <CoachMarkdown content={coachReply.text} />
+              ) : (
+                <p>Waiting for coaching. You can continue exploring the example.</p>
+              )}
+              <small>
+                This feedback concerns the request above. The walkthrough does not run or grade your
+                editor code.
+              </small>
+            </section>
+          )}
         </div>
       )}
       <p className="mm-storage-note">

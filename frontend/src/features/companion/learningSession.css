@@ -444,3 +444,36 @@
   font-size: 10px;
   margin: 12px 0 5px;
 }
+
+.mm-coach-feedback {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.mm-coach-feedback h4 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.mm-coach-feedback .mm-coach-context {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  margin-bottom: 14px;
+}
+.mm-coach-feedback dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-accent);
+  margin-top: 12px;
+}
+.mm-coach-feedback dd {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 4px 0 0;
+}
+.mm-coach-feedback small {
+  display: block;
+  margin-top: 12px;
+}

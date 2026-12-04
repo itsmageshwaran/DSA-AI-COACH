@@ -35,9 +35,14 @@ async function setup(context, authenticated = false) {
     },
     { authenticated, code: studentCode, id: exerciseId },
   );
+  const tutor = { manual: false, send: null };
   await context.routeWebSocket('**/ws/tutor?*', (ws) => {
     ws.onMessage((raw) => {
       coaching.push(JSON.parse(String(raw)));
+      if (tutor.manual) {
+        tutor.send = (event) => ws.send(JSON.stringify(event));
+        return;
+      }
       ws.send(
         JSON.stringify({
           error: 'AI coaching is unavailable. Walkthrough remains usable.',
@@ -108,7 +113,7 @@ async function setup(context, authenticated = false) {
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  return { page, requests, coaching, errors };
+  return { page, requests, coaching, errors, tutor };
 }
 
 async function noOverflow(page) {
@@ -356,9 +361,69 @@ async function run() {
     assert.equal(payload.learning_context.intent, 'hint');
     assert.equal(payload.learning_context.right, 0);
     assert.equal(payload.execution_result, undefined);
-    await p.getByRole('button', { name: 'Guided walkthrough', exact: true }).click();
+    assert.equal(await p.getByRole('dialog').count(), 1);
+    assert.equal(
+      await p.locator('[data-character-state]').getAttribute('data-character-state'),
+      'unavailable',
+    );
     await p.getByText('AI coaching unavailable.', { exact: false }).waitFor();
+    await freezeSnapshot(p, 'desktop-workspace-unavailable.png');
+    integrated.tutor.manual = true;
+    await p.getByRole('button', { name: 'Try coaching again', exact: true }).click();
+    await p.getByText('Miss Minutes is considering your question...', { exact: true }).waitFor();
+    assert.equal(
+      await p.locator('[data-character-state]').getAttribute('data-character-state'),
+      'thinking',
+    );
+    assert.equal(await p.getByRole('dialog').count(), 1);
+    integrated.tutor.send({ event: 'stream_start', action: 'socratic_guide' });
+    integrated.tutor.send({
+      event: 'structured_coaching',
+      data: {
+        observation: 'Two fruit types are present in this example window.',
+        key_question: 'Which pointer should move to inspect the next tree?',
+        hint: 'Keep the left edge while the window remains valid.',
+      },
+      sources: ['fixture-sliding-window-note'],
+    });
+    integrated.tutor.send({ event: 'stream_end', action: 'socratic_guide' });
+    const feedback = p.getByRole('region', { name: 'AI coaching feedback' });
+    await feedback
+      .getByText('Which pointer should move to inspect the next tree?', { exact: true })
+      .waitFor();
+    assert.equal(
+      await p.locator('[data-character-state]').getAttribute('data-character-state'),
+      'explaining',
+    );
+    assert.match(await feedback.innerText(), /fixture-sliding-window-note/);
+    assert.match(await feedback.innerText(), /L=0, R=0/);
     await freezeSnapshot(p, 'desktop-workspace-session.png');
+    while (await p.getByRole('button', { name: 'Next', exact: true }).isEnabled()) {
+      await p.getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await p
+      .getByLabel('Your explanation', { exact: true })
+      .fill('Both pointers only move forward, so each fruit enters and leaves at most once.');
+    await p.getByRole('button', { name: 'Check my explanation with AI', exact: true }).click();
+    await p.getByText('Miss Minutes is considering your question...', { exact: true }).waitFor();
+    integrated.tutor.send({ event: 'stream_start', action: 'socratic_guide' });
+    integrated.tutor.send({
+      event: 'structured_coaching',
+      data: {
+        observation: 'Your explanation identifies the forward movement of both pointers.',
+        key_question: 'Why may removing just one tree leave three fruit types?',
+        hint: 'Explain the while loop as maintaining the two-type invariant.',
+      },
+      sources: [],
+    });
+    integrated.tutor.send({ event: 'stream_end', action: 'socratic_guide' });
+    await feedback
+      .getByText('Why may removing just one tree leave three fruit types?', { exact: true })
+      .waitFor();
+    assert.equal(integrated.coaching.at(-1).learning_context.intent, 'explanation_check');
+    assert.match(integrated.coaching.at(-1).learning_context.reflection, /Both pointers/);
+    assert.equal(integrated.coaching.at(-1).execution_result, undefined);
+    assert.match(await feedback.innerText(), /Your explanation and the selected fruit example/);
     assert.equal(
       await p.evaluate((id) => localStorage.getItem(`dsa_draft_student-1_${id}`), exerciseId),
       studentCode,
@@ -379,14 +444,38 @@ async function run() {
     await freezeSnapshot(p, 'mobile-workspace-code.png');
     await p.getByRole('button', { name: 'Guided walkthrough', exact: true }).click();
     await p.getByRole('button', { name: 'Review my code', exact: true }).click();
+    await p.getByText('Miss Minutes is considering your question...', { exact: true }).waitFor();
+    integrated.tutor.send({ event: 'stream_start', action: 'code_auditor' });
+    integrated.tutor.send({ event: 'token', chunk: 'Inspect the frequency map. ' });
     await p
-      .getByText('AI coaching is unavailable. Walkthrough remains usable.', { exact: false })
-      .first()
+      .getByRole('region', { name: 'AI coaching feedback' })
+      .getByText('Inspect the frequency map.', { exact: true })
       .waitFor();
-    assert.equal(integrated.coaching.length, 2);
-    assert.equal(integrated.coaching[1].action, 'code_auditor');
-    assert.equal(integrated.coaching[1].code, studentCode);
-    assert.equal(integrated.coaching[1].execution_result, undefined);
+    assert.equal(
+      await p.locator('[data-character-state]').getAttribute('data-character-state'),
+      'thinking',
+    );
+    integrated.tutor.send({
+      event: 'token',
+      chunk: 'This is a fixture review, not code execution.',
+    });
+    integrated.tutor.send({ event: 'stream_end', action: 'code_auditor' });
+    await p
+      .getByRole('region', { name: 'AI coaching feedback' })
+      .getByText('Inspect the frequency map. This is a fixture review, not code execution.', {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await p.locator('[data-character-state]').getAttribute('data-character-state'),
+      'explaining',
+    );
+    assert.equal(await p.getByRole('dialog').count(), 1);
+    assert.equal(integrated.coaching.length, 4);
+    assert.equal(integrated.coaching[3].action, 'code_auditor');
+    assert.equal(integrated.coaching[3].code, studentCode);
+    assert.equal(integrated.coaching[3].execution_result, undefined);
+    await freezeSnapshot(p, 'mobile-workspace-coaching.png');
     assert.deepEqual(integrated.errors, []);
     await workspace.close();
     console.log(

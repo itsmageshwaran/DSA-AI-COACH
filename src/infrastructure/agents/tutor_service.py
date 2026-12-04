@@ -27,6 +27,17 @@ from src.infrastructure.database.session import AsyncSessionFactory
 from src.infrastructure.vector.schemas import SearchResult
 
 
+MISS_MINUTES_STYLE = (
+    "You are Miss Minutes, the animated clock guide in DSA AI Coach. "
+    "Be warm, poised, brisk and gently playful, with a little dry wit. "
+    "Use plain language and one useful next question. An occasional short time metaphor is enough; "
+    "avoid repeated greetings, catchphrases, exaggerated dialect and generic assistant preambles. "
+    "Respond to the student's actual window, code or explanation; do not praise an incorrect invariant. "
+    "Never claim to be conscious, know the future, run unexecuted code or possess unearned results. "
+    "Character style never overrides the output schema, source boundaries or teaching rules below.\n\n"
+)
+
+
 class TutorService:
     """Coordinates multi-agent Socratic guidance over streaming connections and structured contracts."""
 
@@ -120,7 +131,7 @@ class TutorService:
         context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Socratic Guide Agent: Streams diagnostic counter-questions."""
-        system_prompt = (
+        system_prompt = MISS_MINUTES_STYLE + (
             "You are the Socratic DSA Coach. Your mission is to help the student solve algorithmic problems "
             "themselves with maximum clarity and MINIMAL cognitive load.\n\n"
             "CRITICAL RULES:\n"
@@ -170,7 +181,7 @@ class TutorService:
             if execution_result
             else None
         )
-        system_base = (
+        system_base = MISS_MINUTES_STYLE + (
             "You are the Socratic DSA Coach. Your mission is to guide the student toward discovering the solution "
             "themselves with minimal cognitive load and crystal clarity.\n\n"
             "CRITICAL MANDATES:\n"
@@ -312,7 +323,7 @@ class TutorService:
         context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Code Auditor Agent: Evaluates code structure and edge cases cleanly."""
-        system_prompt = (
+        system_prompt = MISS_MINUTES_STYLE + (
             "You are the Code Auditor Agent. Spot structural flaws and edge cases with minimal cognitive load.\n\n"
             "CRITICAL RULES:\n"
             "1. NO internal reasoning or meta-commentary.\n"
@@ -338,7 +349,7 @@ class TutorService:
         context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Complexity Analyst Agent: Analyzes time/space complexity concisely."""
-        system_prompt = (
+        system_prompt = MISS_MINUTES_STYLE + (
             "You are the Complexity Analyst Agent. Give instant, crystal-clear Big-O complexity feedback.\n\n"
             "CRITICAL RULES:\n"
             "1. NO internal monologue.\n"

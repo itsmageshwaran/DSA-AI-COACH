@@ -97,8 +97,10 @@ export function ProblemWorkspacePage() {
   const lastProblemKey = user?.id ? `dsa_last_problem_${user.id}` : null;
 
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [walkthroughRequest, setWalkthroughRequest] = useState<{ start: number; label: string } | null>(null);
   const walkthroughTrigger = useRef<HTMLButtonElement>(null);
   const walkthroughClose = useRef<HTMLButtonElement>(null);
+  const walkthroughPanel = useRef<HTMLDivElement>(null);
   const [rightTab, setRightTab] = useState<RightTab>('tests');
   const [mobileSection, setMobileSection] = useState<MobileSection>('problem');
   const [isEditorFocused, setIsEditorFocused] = useState(false);
@@ -130,7 +132,21 @@ export function ProblemWorkspacePage() {
     if (!walkthroughOpen) return;
     const previousFocus = document.activeElement;
     walkthroughClose.current?.focus();
-    return () => { if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus(); };
+    const handleDialogKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setWalkthroughOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const panel = walkthroughPanel.current;
+      const controls = Array.from(panel?.querySelectorAll<HTMLElement>('button:not([disabled]), select, textarea, [tabindex="0"]') ?? []).filter(element => element.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!panel?.contains(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', handleDialogKey);
+    return () => {
+      document.removeEventListener('keydown', handleDialogKey);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
   }, [walkthroughOpen]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [mongoSessionId, setMongoSessionId] = useState<string | null>(null);
@@ -185,6 +201,7 @@ export function ProblemWorkspacePage() {
 
   useEffect(() => {
     setWalkthroughOpen(false);
+    setWalkthroughRequest(null);
     setHintIndex(0);
     setExecutionResult(null);
     setConfirmResetCode(false);
@@ -277,6 +294,10 @@ export function ProblemWorkspacePage() {
     }
     return null;
   }, [messages]);
+
+  const walkthroughReply = walkthroughRequest
+    ? messages.slice(walkthroughRequest.start).findLast(message => message.sender === 'ai' && message.text.trim())
+    : undefined;
 
   // Determine signature Miss Minutes companion state
   const companionState: CompanionState = useMemo(() => {
@@ -1441,21 +1462,13 @@ export function ProblemWorkspacePage() {
       )}
 
       {walkthroughOpen && (
-        <div className="fixed inset-0 z-50 bg-background/90 p-2 sm:p-6 flex items-center justify-center" onKeyDown={e => {
-          if (e.key === 'Escape') setWalkthroughOpen(false);
-          if (e.key === 'Tab') {
-            const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), select, textarea, [tabindex="0"]')).filter(el => el.getClientRects().length > 0);
-            const first = controls[0], last = controls[controls.length - 1];
-            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-            if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-          }
-        }}>
-          <div role="dialog" aria-modal="true" aria-label="Fruit Into Baskets with Miss Minutes" className="w-full max-w-3xl max-h-[94dvh] overflow-y-auto bg-background border border-border rounded-lg shadow-xl p-4 sm:p-7">
+        <div className="fixed inset-0 z-50 bg-background/90 p-2 sm:p-6 flex items-center justify-center">
+          <div ref={walkthroughPanel} role="dialog" aria-modal="true" aria-label="Fruit Into Baskets with Miss Minutes" className="w-full max-w-3xl max-h-[94dvh] overflow-y-auto bg-background border border-border rounded-lg shadow-xl p-4 sm:p-7">
             <button ref={walkthroughClose} onClick={() => setWalkthroughOpen(false)} className="text-xs text-text-secondary border border-border rounded px-3 py-2 mb-5 focus-ring">Back to my code</button>
             <Suspense fallback={<p role="status" className="text-sm text-text-secondary">Preparing the lesson...</p>}>
-            <FruitLearningSession userId={user?.id} problemId={problemId} language="python" coachStatus={wsStatus} coachError={coachError} busy={isStreaming}
-              onReview={() => { setWalkthroughOpen(false); selectRightOrMobile('coach'); requestReview(code, { executionResult }, problem?.difficulty, problem?.concept_name); }}
-              onHint={context => { setWalkthroughOpen(false); selectRightOrMobile('coach'); askAction('socratic_guide', code, context.intent === 'explanation_check' ? 'Check my explanation of the sliding window.' : 'Help me find the next step in this window.', executionResult ?? undefined, undefined, problem?.difficulty, problem?.concept_name, context); }} />
+            <FruitLearningSession userId={user?.id} problemId={problemId} language="python" coachStatus={wsStatus} coachError={coachError} busy={isStreaming} coachReply={walkthroughReply} coachContextLabel={walkthroughRequest?.label} onReconnect={() => { setWalkthroughRequest(null); reconnect(); }}
+              onReview={() => { setWalkthroughRequest({ start: messages.length, label: 'Review of the editor code sent with this request.' }); requestReview(code, { executionResult }, problem?.difficulty, problem?.concept_name); }}
+              onHint={context => { setWalkthroughRequest({ start: messages.length, label: context.intent === 'explanation_check' ? 'Your explanation and the selected fruit example.' : `Window L=${context.left}, R=${context.right} in [${context.fruits.join(', ')}].` }); askAction('socratic_guide', code, context.intent === 'explanation_check' ? 'Check my explanation of the sliding window.' : 'Help me find the next step in this window.', executionResult ?? undefined, undefined, problem?.difficulty, problem?.concept_name, context); }} />
             </Suspense>
           </div>
         </div>

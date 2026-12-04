@@ -206,3 +206,30 @@ test('review before any code run omits execution evidence instead of sending a w
   assert.equal(h.sockets[0].sent[0].require_live, true);
   h.unmount();
 });
+
+
+test('retry clears the previous provider error while the new request is pending', () => {
+  const h = connected();
+  h.render().askAction('socratic_guide', 'pass', 'Help');
+  h.sockets[0].emit({ error: 'AI coaching unavailable.', code: 'AI_COACH_UNAVAILABLE' });
+  assert.match(h.render().coachError, /unavailable/);
+  h.render().askAction('socratic_guide', 'pass', 'Try again');
+  assert.equal(h.render().coachError, null);
+  assert.equal(h.render().isStreaming, true);
+  h.sockets[0].emit({ event: 'structured_coaching', data: valid });
+  assert.equal(h.render().isStreaming, false);
+  assert.equal(h.render().coachError, null);
+  h.unmount();
+});
+
+test('request timeout exposes a recoverable coaching error and reconnect clears it', () => {
+  const h = connected();
+  h.render().requestReview('pass');
+  [...h.timers.values()][0]();
+  assert.match(h.render().coachError, /timed out/);
+  h.render().reconnect();
+  assert.equal(h.render().coachError, null);
+  h.sockets.at(-1).open();
+  assert.equal(h.render().status, 'connected');
+  h.unmount();
+});

@@ -49,7 +49,7 @@ export function buildFruitWalkthrough(fruits: readonly number[]): WindowFrame[] 
   push(
     'start',
     null,
-    'Two baskets, one type in each. We are looking for the longest continuous row containing at most two fruit types.',
+    'Howdy! Two baskets, one type in each. Let us find the longest unbroken row with at most two fruit types.',
   );
   while (right + 1 < fruits.length) {
     right++;
@@ -58,7 +58,7 @@ export function buildFruitWalkthrough(fruits: readonly number[]): WindowFrame[] 
       'expand',
       right,
       Object.keys(counts).length > 2
-        ? 'A third fruit type entered. Our window is temporarily invalid. Remove fruit from the left until only two types remain.'
+        ? 'Hold on a tick. A third fruit type entered. Keep the right edge still and shrink from the left until only two types remain.'
         : `Tree ${right} enters the window. Count this fruit before deciding whether our two-basket rule still holds.`,
     );
     while (Object.keys(counts).length > 2) {
@@ -71,7 +71,7 @@ export function buildFruitWalkthrough(fruits: readonly number[]): WindowFrame[] 
         removed,
         Object.keys(counts).length > 2
           ? 'That fruit type is still present elsewhere. Move left again: removing one tree does not always remove a type.'
-          : 'Only two types remain. The window is valid again; now we can compare its length with our best.',
+          : 'Back on track. Only two types remain, so now we can compare this window with our best.',
       );
     }
     if (right - left + 1 > best) {

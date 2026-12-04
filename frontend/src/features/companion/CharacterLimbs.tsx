@@ -21,6 +21,8 @@ function Glove({ hand }: { hand: string }) {
               : 'M-6 -4 Q-11 -7 -10 -12 Q-10 -17 -5 -16 L-3 -21 Q0 -25 4 -21 Q9 -24 11 -19 Q17 -20 17 -14 Q17 -7 6 -4 Z';
   return (
     <g stroke={INK} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M-5.2 1 L-5.2 5 Q0 7 5.2 5 L5.2 1 Z" fill="#e49a36" strokeWidth="1" />
+      <path d="M-5 2.5 Q0 4 5 2.5 M-5 4.5 Q0 6 5 4.5" fill="none" strokeWidth=".7" />
       <path d="M-6 1 Q-8 -1 -6 -5 Q0 -7 6 -5 Q8 -1 6 1 Z" fill="#e9dfc9" />
       <path d={shape} fill={GLOVE} />
       <path d="M-6 -4 Q0 -2 6 -4" fill="none" stroke="#b6a48a" strokeWidth="1" />
@@ -101,8 +103,8 @@ export function CharacterLegs({
             >
               <path
                 d="M-7 -2 Q0 -6 6 -2 L9 3 Q17 3 22 7 Q26 11 21 12 L-8 12 Q-12 10 -10 6 Z"
-                fill={GLOVE}
-                stroke={INK}
+                fill="#e8952d"
+                stroke="#714425"
                 strokeWidth="1.8"
                 strokeLinejoin="round"
               />
@@ -111,15 +113,22 @@ export function CharacterLegs({
                 cy="-1"
                 rx="5.5"
                 ry="1.6"
-                fill="#b5a087"
+                fill="#f1deb6"
                 stroke={INK}
                 strokeWidth=".8"
               />
               <path
-                d="M-5 5 Q1 2 8 5 M-8 10 Q4 11 22 10"
+                d="M8 4 Q15 4 20 8 L9 8 Z"
+                fill="#fff2d0"
+                stroke="#fff2d0"
+                strokeWidth=".8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M-8 10 Q4 11 22 10"
                 fill="none"
-                stroke="#b6a48a"
-                strokeWidth="1"
+                stroke="#f7dfab"
+                strokeWidth="1.5"
                 strokeLinecap="round"
               />
             </g>
