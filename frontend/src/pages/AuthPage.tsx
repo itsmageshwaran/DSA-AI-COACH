@@ -56,6 +56,9 @@ export function AuthPage() {
         if (!/[A-Z]/.test(password)) {
           throw new Error('Password must contain at least one uppercase letter (e.g. A-Z).');
         }
+        if (!/[a-z]/.test(password)) {
+          throw new Error('Password must contain at least one lowercase letter (e.g. a-z).');
+        }
         if (!/[0-9]/.test(password)) {
           throw new Error('Password must contain at least one number (e.g. 0-9).');
         }
@@ -146,7 +149,7 @@ export function AuthPage() {
             />
             {!isLogin && (
               <p className="text-[11px] text-text-muted mt-1.5 leading-normal">
-                Minimum 8 characters with 1 uppercase letter and 1 number.
+                Minimum 8 characters with uppercase, lowercase, and a number.
               </p>
             )}
           </div>

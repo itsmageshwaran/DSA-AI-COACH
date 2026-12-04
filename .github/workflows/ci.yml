@@ -91,7 +91,7 @@ jobs:
           retention-days: 14
 
   containers:
-    name: Container Image Build Validation
+    name: Container Build & Runtime Smoke
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
@@ -100,3 +100,34 @@ jobs:
         run: docker build -t dsa-ai-coach-backend:ci .
       - name: Build frontend Docker image
         run: docker build -t dsa-ai-coach-frontend:ci -f frontend/Dockerfile frontend
+      - name: Boot images and verify frontend proxy to backend
+        run: |
+          set -euo pipefail
+          docker network create dsa-ci-network
+          cleanup() {
+            docker rm -f dsa-ci-backend dsa-ci-frontend dsa-ci-redis >/dev/null 2>&1 || true
+            docker network rm dsa-ci-network >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name dsa-ci-redis --network dsa-ci-network redis:7-alpine
+          docker run -d --name dsa-ci-backend --network dsa-ci-network --network-alias web \
+            -p 127.0.0.1:18000:8000 \
+            -e DSA_DATABASE_URL=sqlite+aiosqlite:////tmp/dsa-ci.db \
+            -e DSA_REDIS_URL=redis://dsa-ci-redis:6379/0 \
+            dsa-ai-coach-backend:ci \
+            python -m uvicorn src.main:app --host 0.0.0.0 --port 8000
+          docker run -d --name dsa-ci-frontend --network dsa-ci-network \
+            -p 127.0.0.1:15173:80 dsa-ai-coach-frontend:ci
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:15173/health/live | grep -q '"alive"'; then
+              break
+            fi
+            if [ "$attempt" -eq 45 ]; then
+              docker logs dsa-ci-backend
+              docker logs dsa-ci-frontend
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18000/health/live | grep -q '"alive"'
+          curl -fsS http://127.0.0.1:15173/ | grep -q '<div id="root"'
