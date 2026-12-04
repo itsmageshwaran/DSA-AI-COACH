@@ -6,7 +6,7 @@ WORKDIR /app
 RUN pip install poetry
 
 # Copy dependency files
-COPY pyproject.toml ./
+COPY pyproject.toml poetry.lock ./
 
 # Copy application code before install so poetry can find it
 COPY src/ src/

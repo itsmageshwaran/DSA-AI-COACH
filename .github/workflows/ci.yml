@@ -118,16 +118,16 @@ jobs:
             python -m uvicorn src.main:app --host 0.0.0.0 --port 8000
           docker run -d --name dsa-ci-frontend --network dsa-ci-network \
             -p 127.0.0.1:15173:80 dsa-ai-coach-frontend:ci
-          for attempt in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:15173/health/live | grep -q '"alive"'; then
+          for attempt in $(seq 1 30); do
+            if curl --max-time 3 -fsS http://127.0.0.1:15173/health/live | grep -q '"alive"'; then
               break
             fi
-            if [ "$attempt" -eq 45 ]; then
+            if [ "$attempt" -eq 30 ]; then
               docker logs dsa-ci-backend
               docker logs dsa-ci-frontend
               exit 1
             fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:18000/health/live | grep -q '"alive"'
-          curl -fsS http://127.0.0.1:15173/ | grep -q '<div id="root"'
+          curl --max-time 3 -fsS http://127.0.0.1:18000/health/live | grep -q '"alive"'
+          curl --max-time 3 -fsS http://127.0.0.1:15173/ | grep -q '<div id="root"'
