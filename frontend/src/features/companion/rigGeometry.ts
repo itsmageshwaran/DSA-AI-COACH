@@ -6,7 +6,7 @@ export interface RigPoint {
 }
 export type RigSide = -1 | 1;
 export const SOLE_Y = 218;
-export const GLOVE_SCALE = 0.68;
+export const GLOVE_SCALE = 0.85;
 
 /** Same transform as the clock SVG group; feet deliberately remain in world space. */
 export function clockPoint(point: RigPoint, pose: CompanionPose): RigPoint {
@@ -79,6 +79,6 @@ export function legRig(side: RigSide, pose: CompanionPose) {
     ankle,
     knee,
     soleY: SOLE_Y + lift,
-    path: `M${hip.x} ${hip.y} C${hip.x} ${hip.y + 12} ${knee.x} ${knee.y - 8} ${knee.x} ${knee.y} C${knee.x} ${knee.y + 8} ${ankle.x} ${ankle.y - 10} ${ankle.x} ${ankle.y}`,
+    path: `M${hip.x} ${hip.y} C${hip.x + side * 2} ${hip.y + 17} ${ankle.x + side * 2} ${ankle.y - 18} ${ankle.x} ${ankle.y + 2}`,
   };
 }
