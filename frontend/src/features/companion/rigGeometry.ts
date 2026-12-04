@@ -6,7 +6,7 @@ export interface RigPoint {
 }
 export type RigSide = -1 | 1;
 export const SOLE_Y = 218;
-export const GLOVE_SCALE = 0.82;
+export const GLOVE_SCALE = 0.68;
 
 /** Same transform as the clock SVG group; feet deliberately remain in world space. */
 export function clockPoint(point: RigPoint, pose: CompanionPose): RigPoint {
@@ -26,7 +26,7 @@ export function armTarget(side: RigSide, pose: CompanionPose) {
   const shoulder = { x: 120 + side * 49, y: 111 };
   const wrist =
     hand === 'hip'
-      ? { x: 120 + side * 48, y: 146 }
+      ? { x: 120 + side * 51, y: 142 }
       : hand === 'chin'
         ? { x: 139, y: 141 }
         : { x: shoulder.x + side * Math.cos(angle) * 43, y: shoulder.y - Math.sin(angle) * 43 };
@@ -72,7 +72,7 @@ export function legRig(side: RigSide, pose: CompanionPose) {
   const lift = side < 0 ? pose.leftLegOffsetY : pose.rightLegOffsetY;
   const bend = side < 0 ? pose.leftKneeBend : pose.rightKneeBend;
   const hip = clockPoint({ x: 120 + side * 21, y: 157 }, pose);
-  const ankle = { x: 120 + side * 24, y: SOLE_Y - 12 + lift };
+  const ankle = { x: 120 + side * 17, y: SOLE_Y - 12 + lift };
   const knee = { x: (hip.x + ankle.x) / 2 + side * bend, y: (hip.y + ankle.y) / 2 };
   return {
     hip,

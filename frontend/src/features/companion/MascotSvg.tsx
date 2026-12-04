@@ -31,9 +31,9 @@ export function MascotSvg({
     >
       <defs>
         <radialGradient id={`${id}face`} cx="35%" cy="25%" r="85%">
-          <stop stopColor="#ffb43e" />
-          <stop offset=".7" stopColor="#f6a12b" />
-          <stop offset="1" stopColor="#ed9025" />
+          <stop stopColor="#ffad42" />
+          <stop offset=".7" stopColor="#fa9737" />
+          <stop offset="1" stopColor="#f1842e" />
         </radialGradient>
         <linearGradient id={`${id}rim`} x2="1" y2="1">
           <stop stopColor="#ffbd51" />
@@ -43,11 +43,8 @@ export function MascotSvg({
         <filter id={`${id}glow`} x="-35%" y="-35%" width="170%" height="170%">
           <feGaussianBlur stdDeviation="3" />
         </filter>
-        <clipPath id={`${id}eyeL`}>
-          <ellipse cx="100" cy="96" rx="12" ry={18 * p.leftEyeOpen} />
-        </clipPath>
-        <clipPath id={`${id}eyeR`}>
-          <ellipse cx="137" cy="96" rx="12" ry={18 * p.rightEyeOpen} />
+        <clipPath id={`${id}eye`}>
+          <path d="M-12 9 C-12 -1 -11 -16 -3 -18 C6 -21 11 -11 12 0 L12 11 Q11 16 4 16 L-5 16 Q-12 16 -12 9Z" />
         </clipPath>
         <pattern id={`${id}scan`} width="3" height="3" patternUnits="userSpaceOnUse">
           <path d="M0 0 H3" stroke="#713f1c" strokeWidth=".35" opacity=".13" />
@@ -88,65 +85,39 @@ export function MascotSvg({
             x2="120"
             y2={i % 3 === 0 ? 70 : 65}
             transform={`rotate(${i * 30} 120 108)`}
-            stroke="#633719"
+            stroke="#823d23"
             strokeWidth={i % 3 === 0 ? 2.8 : 1.2}
             opacity={i % 3 === 0 ? 1 : 0.5}
             strokeLinecap="round"
           />
         ))}
-        <path
-          d={
-            worried
-              ? `M88 ${73 + p.leftBrowOffset} Q98 ${77 + p.leftBrowOffset} 108 ${70 + p.leftBrowOffset} M129 ${70 + p.rightBrowOffset} Q139 ${77 + p.rightBrowOffset} 149 ${73 + p.rightBrowOffset}`
-              : `M87 ${73 + p.leftBrowOffset} Q97 ${65 + p.leftBrowOffset} 108 ${71 + p.leftBrowOffset} M128 ${71 + p.rightBrowOffset} Q139 ${65 + p.rightBrowOffset} 149 ${73 + p.rightBrowOffset}`
-          }
-          fill="none"
-          stroke="#66351d"
-          strokeWidth="1.6"
-          opacity={worried ? 0.7 : 0.35}
-          strokeLinecap="round"
-        />
         {[
-          { x: 100, clip: 'eyeL', openness: p.leftEyeOpen },
-          { x: 137, clip: 'eyeR', openness: p.rightEyeOpen },
-        ].map((e) => (
-          <g key={e.x}>
-            <ellipse
-              cx={e.x}
-              cy="96"
-              rx="12"
-              ry={Math.max(1, 18 * e.openness)}
-              fill="#fff5d9"
-              stroke="#734322"
-              strokeWidth="1.5"
-            />
-            <g clipPath={`url(#${id}${e.clip})`}>
-              <ellipse
-                cx={e.x + 2 + p.pupilOffsetX * 5}
-                cy={98 + p.pupilOffsetY * 5}
-                rx="6.3"
-                ry="13"
-                fill="#302418"
-              />
-              <ellipse
-                cx={e.x + p.pupilOffsetX * 5}
-                cy={92 + p.pupilOffsetY * 5}
-                rx="2.5"
-                ry="4"
-                fill="#fff9e9"
-                opacity=".8"
-              />
+          { x: 99, open: p.leftEyeOpen, brow: p.leftBrowOffset, side: -1 },
+          { x: 139, open: p.rightEyeOpen, brow: p.rightBrowOffset, side: 1 },
+        ].map((eye) => {
+          const height = Math.max(.055, eye.open);
+          const tilt = eye.side * (worried ? -7 : 3) + eye.brow;
+          return (
+            <g key={eye.x} transform={`translate(${eye.x} 101) rotate(${tilt})`}>
+              <g transform={`translate(0 ${8 * (1 - height)}) scale(1 ${height})`}>
+                <g clipPath={`url(#${id}eye)`}>
+                  <rect x="-14" y="-21" width="28" height="40" fill="#fff1ce" />
+                  <g transform={`translate(${2 + p.pupilOffsetX * 7} ${-5 + p.pupilOffsetY * 5})`}>
+                    <ellipse rx="8.2" ry="16" fill="#45241e" />
+                    <ellipse cx="-3" cy="-9" rx="1.2" ry="2.5" fill="#ffd99c" />
+                  </g>
+                </g>
+                <path d="M-12 9 C-12 -1 -11 -16 -3 -18 C6 -21 11 -11 12 0 L12 11 Q11 16 4 16 L-5 16 Q-12 16 -12 9Z" fill="none" stroke="#783620" strokeWidth="1.35" />
+                <path d="M-11 -3 Q-8 -25 4 -17" fill="none" stroke="#68321e" strokeWidth="2.1" />
+              </g>
+              <path d="M-8 -13 q-3 -2 -4 -7 M-4 -17 q-2 -4 -2 -8 M1 -18 q1 -3 1 -7"
+                transform={`translate(0 ${26 * (1 - height)})`}
+                fill="none" stroke="#70351e" strokeWidth="1.35" strokeLinecap="round" />
             </g>
-            <path
-              d={`M${e.x - 9} ${100 - 18 * e.openness} q-4 -2 -5 -7 M${e.x - 3} ${97 - 18 * e.openness} l-2 -7 M${e.x + 3} ${97 - 18 * e.openness} l1 -6`}
-              stroke="#734322"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </g>
-        ))}
-        <circle cx="120" cy="114" r="1.8" fill="#744020" />
-        <g transform="translate(120 131) scale(.78 .72) translate(-120 -131)">
+          );
+        })}
+        <circle cx="119" cy="111" r="2.3" fill="#75351f" />
+        <g transform="translate(120 131) scale(.71 .64) translate(-120 -131)">
           {open ? (
             <ellipse
               cx="120"
@@ -171,7 +142,7 @@ export function MascotSvg({
                 d={`M105 128 Q120 ${p.mouthShape === 'wide-smile' ? 155 : 145} 136 127 Q121 134 105 128Z`}
                 fill="#713b20"
               />
-              <path d="M108 129 Q120 134 133 129 L130 133 Q120 137 111 133Z" fill="#fff5dd" />
+              <path d="M108 129 Q120 133 133 128.5 Q123 136 108 129Z" fill="#fff5dd" />
             </g>
           )}
         </g>

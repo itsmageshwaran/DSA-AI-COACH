@@ -3,7 +3,7 @@ import { armRig, legRig, GLOVE_SCALE, SOLE_Y } from './rigGeometry';
 import type { RigSide } from './rigGeometry';
 
 const INK = '#453020';
-const GLOVE = '#fff8e9';
+const GLOVE = '#fff1d9';
 
 /** Four-digit cartoon gloves. Every contour closes at the same cuff anchor. */
 function Glove({ hand }: { hand: string }) {
@@ -95,15 +95,15 @@ export function CharacterLegs({
         const rig = legRig(side, pose);
         return (
           <g key={side}>
-            <path d={rig.path} fill="none" stroke="#352b22" strokeWidth="5" strokeLinecap="round" />
+            <path d={rig.path} fill="none" stroke="#352b22" strokeWidth="3.8" strokeLinecap="round" />
             <g
               data-rig-foot={side}
               data-sole-y={rig.soleY}
-              transform={`translate(${rig.ankle.x} ${rig.ankle.y}) scale(${side} 1)`}
+              transform={`translate(${rig.ankle.x} ${rig.ankle.y}) scale(${side * .80} 1)`}
             >
               <path
-                d="M-7 -2 Q0 -6 6 -2 L9 3 Q17 3 22 7 Q26 11 21 12 L-8 12 Q-12 10 -10 6 Z"
-                fill="#e8952d"
+                d="M-7 -2 Q-2 -5 5 -2 Q6 2 10 3 C19 3 23 6 22 10 Q22 12 18 12 L-8 12 Q-11 11 -10 7 Z"
+                fill="#e98330"
                 stroke="#714425"
                 strokeWidth="1.8"
                 strokeLinejoin="round"
@@ -118,7 +118,7 @@ export function CharacterLegs({
                 strokeWidth=".8"
               />
               <path
-                d="M8 4 Q15 4 20 8 L9 8 Z"
+                d="M6 3 Q12 3 15 5 Q10 4.5 8 6 Z"
                 fill="#fff2d0"
                 stroke="#fff2d0"
                 strokeWidth=".8"
