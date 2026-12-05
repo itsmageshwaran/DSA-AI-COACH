@@ -6,17 +6,25 @@ from collections.abc import AsyncGenerator
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.auth.models import User
+from src.infrastructure.ai.circuit_breaker import ProviderUnavailableException
+from src.infrastructure.ai.gateway import ServiceUnavailableException, StreamInterruptedException
 from src.infrastructure.database.dependencies import get_db_session
 from src.modules.auth.dependencies import get_current_active_user
 from src.modules.billing.rate_limit import rate_limit
+from src.modules.ai.byok_service import byok_service
 from src.modules.ai.schemas import (
     AIGenerateRequest,
     AIGenerateResponse,
+    BYOKCredentialTestRequest,
+    BYOKCredentialUpsertRequest,
+    BYOKCredentialView,
+    BYOKSettingsResponse,
+    BYOKTestResponse,
     SocraticHintRequest,
     SocraticHintResponse,
 )
@@ -73,9 +81,14 @@ async def generate_stream(
     """Stream AI token generation response using Server-Sent Events (SSE)."""
 
     async def sse_event_generator() -> AsyncGenerator[str, None]:
-        async for chunk in ai_service.generate_stream(user_id=current_user.id, request=request, session=db):
-            yield f"data: {chunk}\n\n"
-        yield "data: [DONE]\n\n"
+        try:
+            async for chunk in ai_service.generate_stream(user_id=current_user.id, request=request, session=db):
+                yield f"data: {chunk}\n\n"
+            yield "data: [DONE]\n\n"
+        except (ServiceUnavailableException, ProviderUnavailableException):
+            yield 'event: error\ndata: {"error": "AI unavailable", "code": "AI_UNAVAILABLE"}\n\n'
+        except StreamInterruptedException:
+            yield 'event: error\ndata: {"error": "Stream interrupted", "code": "STREAM_INTERRUPTED"}\n\n'
 
     return StreamingResponse(sse_event_generator(), media_type="text/event-stream")
 
@@ -142,3 +155,68 @@ async def get_latest_tutor_session(
         "messages": msgs,
         "updated_at": sess.updated_at.isoformat() if sess.updated_at else None,
     }
+
+
+@router.get(
+    "/credentials",
+    name="ai-byok-list",
+    status_code=status.HTTP_200_OK,
+    response_model=BYOKSettingsResponse,
+    tags=["AI BYOK"],
+)
+async def get_byok_credentials(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> BYOKSettingsResponse:
+    """List masked BYOK AI provider credentials and supported models for the authenticated user."""
+    return await byok_service.get_settings(db, current_user.id)
+
+
+@router.put(
+    "/credentials",
+    name="ai-byok-upsert",
+    status_code=status.HTTP_200_OK,
+    response_model=BYOKCredentialView,
+    tags=["AI BYOK"],
+)
+async def upsert_byok_credential(
+    payload: BYOKCredentialUpsertRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> BYOKCredentialView:
+    """Encrypt and save or replace the authenticated user's BYOK AI provider key."""
+    return await byok_service.upsert_credential(db, current_user.id, payload)
+
+
+@router.delete(
+    "/credentials/{provider}",
+    name="ai-byok-delete",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    tags=["AI BYOK"],
+)
+async def delete_byok_credential(
+    provider: str,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    """Delete the authenticated user's stored BYOK credential for the given provider."""
+    await byok_service.delete_credential(db, current_user.id, provider)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/credentials/test",
+    name="ai-byok-test",
+    status_code=status.HTTP_200_OK,
+    response_model=BYOKTestResponse,
+    tags=["AI BYOK"],
+    dependencies=[Depends(rate_limit(requests=15, window=60, policy="user_or_ip", scope="ai_byok_test"))],
+)
+async def test_byok_credential(
+    payload: BYOKCredentialTestRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> BYOKTestResponse:
+    """Run a minimal real chat-completion check against the provider without exposing the key."""
+    return await byok_service.test_connection(db, current_user.id, payload)

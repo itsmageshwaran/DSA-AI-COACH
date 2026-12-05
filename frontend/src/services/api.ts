@@ -1,10 +1,8 @@
 const envApi = import.meta.env.VITE_API_URL as string | undefined;
 
-export const API_BASE = envApi 
-  ? envApi.replace(/\/$/, '') 
-  : (typeof window !== 'undefined' && (window.location.port === '5173' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? '/api/v1' 
-      : 'http://127.0.0.1:8000/api/v1');
+export const API_BASE = envApi
+  ? envApi.replace(/\/$/, '')
+  : (typeof window !== 'undefined' ? '/api/v1' : 'http://127.0.0.1:8000/api/v1');
 
 const defaultWs = API_BASE.startsWith('https://') 
   ? API_BASE.replace('https://', 'wss://').replace(/\/api\/v1$/, '') + '/ws'

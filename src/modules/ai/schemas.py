@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from src.infrastructure.ai.schemas import (
@@ -46,3 +49,60 @@ class SocraticHintResponse(BaseModel):
     hint: str
     task_type: TaskType = TaskType.SOCRATIC_TUTOR
     llm_response: LLMResponse
+
+
+class BYOKCredentialUpsertRequest(BaseModel):
+    """Request to save or replace a user's encrypted BYOK AI provider key."""
+
+    provider: Literal["nim", "openai"]
+    api_key: str = Field(..., min_length=8, max_length=512)
+    model: str | None = Field(default=None, max_length=128)
+    activate: bool = Field(default=True)
+
+
+class BYOKCredentialTestRequest(BaseModel):
+    """Request to run a minimal real inference test for a provider key."""
+
+    provider: Literal["nim", "openai"]
+    model: str | None = Field(default=None, max_length=128)
+    api_key: str | None = Field(default=None, max_length=512)
+
+
+class BYOKCredentialView(BaseModel):
+    """Masked representation of a stored user AI credential (never returns raw or encrypted key)."""
+
+    id: str
+    provider: str
+    masked_key: str
+    model: str
+    is_active: bool
+    updated_at: datetime
+
+
+class BYOKProviderCatalog(BaseModel):
+    """Supported BYOK provider metadata and available models."""
+
+    provider: str
+    label: str
+    models: list[str]
+    default_model: str
+
+
+class BYOKSettingsResponse(BaseModel):
+    """Full BYOK settings state for the authenticated user."""
+
+    credentials: list[BYOKCredentialView]
+    providers: list[BYOKProviderCatalog]
+    active_provider: str | None = None
+    active_model: str | None = None
+
+
+class BYOKTestResponse(BaseModel):
+    """Result of a minimal real provider connection test."""
+
+    ok: bool
+    provider: str
+    model: str
+    status_code: int | None = None
+    message: str
+    latency_ms: float

@@ -116,6 +116,7 @@ class MockLLMProvider(BaseLLMProvider):
         max_tokens: int = 1000,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        api_key_override: str | None = None,
     ) -> LLMResponse:
         """Generate deterministic mock LLM response or tool-call sequence."""
         start_time = time.perf_counter()
@@ -176,6 +177,7 @@ class MockLLMProvider(BaseLLMProvider):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        api_key_override: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream mock response tokens with small artificial delays."""
         res = await self.generate(messages, model, temperature, max_tokens)

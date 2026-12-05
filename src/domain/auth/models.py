@@ -98,3 +98,24 @@ class OAuthAccount(BaseModel):
         user: Mapped[User]
     else:
         user = relationship("User")
+
+
+class UserAICredential(BaseModel):
+    """User-scoped encrypted BYOK AI provider credential."""
+
+    __tablename__ = "user_ai_credentials"
+    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_user_ai_credential_provider"),)
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    encrypted_api_key: Mapped[str] = mapped_column(String(1024), nullable=False)
+    masked_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    if TYPE_CHECKING:
+        user: Mapped[User]
+    else:
+        user = relationship("User")

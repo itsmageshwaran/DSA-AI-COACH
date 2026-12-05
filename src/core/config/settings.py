@@ -85,6 +85,11 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DSA_AI_DEFAULT_PROVIDER", "AI_DEFAULT_PROVIDER"),
         description="Default AI Gateway provider ('nim', 'openai', or 'mock')",
     )
+    ai_key_encryption_secret: str = Field(
+        "",
+        validation_alias=AliasChoices("DSA_AI_KEY_ENCRYPTION_SECRET", "AI_KEY_ENCRYPTION_SECRET"),
+        description="Server-side secret for encrypting user BYOK AI provider keys at rest",
+    )
 
     # MongoDB Analytics Settings
     mongodb_url: str = Field("mongodb://localhost:27017", description="MongoDB connection URI")
@@ -123,6 +128,16 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_async_database_url(cls, v: str) -> str:
+        if isinstance(v, str):
+            if v.startswith("postgres://"):
+                return "postgresql+asyncpg://" + v[len("postgres://") :]
+            if v.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + v[len("postgresql://") :]
+        return v
 
     @field_validator("log_level")
     @classmethod

@@ -1,0 +1,231 @@
+// Isolated SQLite Prisma schema for deterministic database-backed client verification.
+// Mirrors prisma/schema.prisma (PostgreSQL) 1:1 across all 13 domain models.
+
+datasource db {
+  provider = "sqlite"
+  url      = env("PRISMA_VERIFY_DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./node_modules/.prisma/sqlite-client"
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  hashedPassword String   @map("hashed_password")
+  fullName       String?  @map("full_name")
+  isActive       Boolean  @default(true) @map("is_active")
+  isSuperuser    Boolean  @default(false) @map("is_superuser")
+  roleId         String?  @map("role_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  role          Role?          @relation(fields: [roleId], references: [id])
+  oauthAccounts OAuthAccount[]
+  submissions   Submission[]
+  progress      Progress[]
+  tutorSessions TutorSession[]
+  subscriptions Subscription[]
+
+  @@index([email])
+  @@index([roleId])
+  @@map("users")
+}
+
+model OAuthAccount {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  provider       String
+  providerUserId String   @map("provider_user_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+model LearningPath {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  courses Course[]
+
+  @@map("learning_paths")
+}
+
+model Course {
+  id             String   @id @default(uuid())
+  title          String
+  description    String?
+  learningPathId String?  @map("learning_path_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  learningPath LearningPath? @relation(fields: [learningPathId], references: [id])
+  modules      Module[]
+
+  @@index([learningPathId])
+  @@map("courses")
+}
+
+model Module {
+  id          String   @id @default(uuid())
+  courseId    String   @map("course_id")
+  title       String
+  description String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@index([courseId])
+  @@map("modules")
+}
+
+model Concept {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  lessons   Lesson[]
+  exercises Exercise[]
+
+  @@index([name])
+  @@map("concepts")
+}
+
+model Lesson {
+  id        String   @id @default(uuid())
+  moduleId  String   @map("module_id")
+  conceptId String?  @map("concept_id")
+  title     String
+  content   String?
+  order     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  module    Module     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  concept   Concept?   @relation(fields: [conceptId], references: [id])
+  exercises Exercise[]
+  progress  Progress[]
+
+  @@index([moduleId])
+  @@index([conceptId])
+  @@map("lessons")
+}
+
+model Exercise {
+  id           String   @id @default(uuid())
+  lessonId     String?  @map("lesson_id")
+  conceptId    String?  @map("concept_id")
+  title        String
+  difficulty   String   @default("medium")
+  instructions String?
+  starterCode  String?  @map("starter_code")
+  solution     String?
+  testCases    String?  @map("test_cases")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  lesson      Lesson?      @relation(fields: [lessonId], references: [id])
+  concept     Concept?     @relation(fields: [conceptId], references: [id])
+  submissions Submission[]
+
+  @@index([lessonId])
+  @@index([conceptId])
+  @@index([difficulty])
+  @@map("exercises")
+}
+
+model Submission {
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  exerciseId       String   @map("exercise_id")
+  code             String
+  language         String   @default("python")
+  status           String   @default("pending")
+  passed           Boolean  @default(false)
+  verificationType String   @default("INTERNAL_EXECUTION") @map("verification_type")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, exerciseId])
+  @@index([status])
+  @@map("submissions")
+}
+
+model Progress {
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  lessonId         String   @map("lesson_id")
+  completed        Boolean  @default(false)
+  score            Float    @default(0.0)
+  verificationType String   @default("INTERNAL_EXECUTION") @map("verification_type")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+  @@index([lessonId])
+  @@map("progress")
+}
+
+model TutorSession {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  context   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("tutor_sessions")
+}
+
+model Subscription {
+  id                   String   @id @default(uuid())
+  userId               String   @map("user_id")
+  stripeCustomerId     String?  @map("stripe_customer_id")
+  stripeSubscriptionId String?  @map("stripe_subscription_id")
+  plan                 String   @default("free")
+  status               String   @default("active")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("subscriptions")
+}

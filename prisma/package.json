@@ -1,0 +1,17 @@
+{
+  "name": "dsa-ai-coach-prisma",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bounded Prisma ORM client & verification harness for DSA-AI-COACH",
+  "scripts": {
+    "prisma:validate": "prisma validate --schema=schema.prisma",
+    "prisma:generate:sqlite": "prisma generate --schema=schema.sqlite.prisma",
+    "prisma:verify:db": "node verify_prisma_client.cjs"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0"
+  }
+}

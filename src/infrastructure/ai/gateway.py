@@ -12,6 +12,7 @@ import openai
 from loguru import logger
 
 from src.core.config.settings import settings
+from src.core.security.crypto import sanitize_provider_error
 from src.infrastructure.ai.circuit_breaker import breaker_registry, ProviderUnavailableException
 from src.infrastructure.ai.providers.base import BaseLLMProvider
 from src.infrastructure.ai.providers.mock_provider import MockLLMProvider
@@ -53,6 +54,10 @@ class AIGateway:
             # If default is mock but we are in production, default to nim
             self.default_provider_name = "nim"
 
+    def get_provider(self, name: str) -> BaseLLMProvider | None:
+        """Return a registered provider strategy by name without exposing internal map."""
+        return self._providers.get(name.lower())
+
     def register_provider(self, provider: BaseLLMProvider) -> None:
         """Register a custom LLM provider strategy."""
         if settings.environment.lower() == "production" and provider.name.lower() == "mock":
@@ -80,18 +85,23 @@ class AIGateway:
                 target_provider_name = task_provider_name
                 target_model = task_model
 
-        provider = self._providers.get(target_provider_name.lower())
-        if not provider:
-            # Fallback
+        provider: BaseLLMProvider
+        if target_provider_name.lower() == "mock":
             if "mock" in self._providers:
                 provider = self._providers["mock"]
             else:
-                fallback_names = [name for name in ["nim", "openai"] if name in self._providers]
-                if fallback_names:
-                    provider = self._providers[fallback_names[0]]
-                else:
-                    msg = "No AI providers available in production."
-                    raise ServiceUnavailableException(msg)
+                msg = "Mock AI provider is not available in production."
+                raise ServiceUnavailableException(msg)
+        else:
+            found_provider = self._providers.get(target_provider_name.lower())
+            if found_provider is not None:
+                provider = found_provider
+            else:
+                msg = (
+                    f"AI provider '{target_provider_name}' is unavailable. "
+                    "Mock substitution is disabled in normal application mode."
+                )
+                raise ServiceUnavailableException(msg)
 
         final_model = target_model or provider.supported_models[0]
         return provider, final_model
@@ -199,6 +209,8 @@ class AIGateway:
         user_id: str | None = None,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        api_key_override: str | None = None,
+        strict_provider: bool = False,
     ) -> LLMResponse:
         """Dispatch generation request through resolved provider strategy."""
         resolved_provider, resolved_model = self.resolve_provider_and_model(
@@ -212,6 +224,8 @@ class AIGateway:
             extra_kwargs["tools"] = tools
         if tool_choice is not None:
             extra_kwargs["tool_choice"] = tool_choice
+        if api_key_override is not None:
+            extra_kwargs["api_key_override"] = api_key_override
 
         try:
             resp: LLMResponse = await self._execute_with_resilience(
@@ -224,46 +238,76 @@ class AIGateway:
                 max_tokens=max_tokens,
                 **extra_kwargs,
             )
+            if (strict_provider or api_key_override is not None) and getattr(
+                resp, "finish_reason", None
+            ) == "unconfigured":
+                msg = f"AI provider '{resolved_provider.name}' key is not configured."
+                raise ServiceUnavailableException(msg)
             from src.infrastructure.ai.telemetry import record_llm_telemetry
 
             if hasattr(resp, "provider_name"):
                 record_llm_telemetry(resp, user_id=user_id, task_type=task_type.value if task_type else None)
             return resp
         except Exception as e:
-            logger.error(f"Failed to generate response using {resolved_provider.name}: {e}")
+            logger.error(f"Failed to generate response using {resolved_provider.name}: {sanitize_provider_error(e)}")
 
-            # Failover across non-mock providers without masking unconfigured credentials
-            fallback_providers = [
-                p for p in self._providers.values() if p.name != resolved_provider.name and p.name != "mock"
-            ]
-            for fallback in fallback_providers:
-                logger.info(f"Failing over to {fallback.name}")
-                try:
-                    fallback_resp: LLMResponse = await self._execute_with_resilience(
-                        fallback,
-                        fallback.generate,
-                        15.0,
-                        messages=messages,
-                        model=fallback.supported_models[0],
-                        temperature=temperature,
-                        max_tokens=max_tokens,
-                        **extra_kwargs,
+            if strict_provider or api_key_override is not None:
+                raise ServiceUnavailableException(self._format_provider_error(resolved_provider.name, e)) from e
+
+            return await self._failover_generate(
+                resolved_provider=resolved_provider,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                task_type=task_type,
+                user_id=user_id,
+                extra_kwargs=extra_kwargs,
+                original_error=e,
+            )
+
+    async def _failover_generate(
+        self,
+        resolved_provider: BaseLLMProvider,
+        messages: list[LLMMessage],
+        temperature: float,
+        max_tokens: int,
+        task_type: TaskType | None,
+        user_id: str | None,
+        extra_kwargs: dict[str, Any],
+        original_error: Exception,
+    ) -> LLMResponse:
+        """Try non-mock fallback providers when server-level default provider fails."""
+        fallback_providers = [
+            p for p in self._providers.values() if p.name != resolved_provider.name and p.name != "mock"
+        ]
+        for fallback in fallback_providers:
+            logger.info(f"Failing over to {fallback.name}")
+            try:
+                fallback_resp: LLMResponse = await self._execute_with_resilience(
+                    fallback,
+                    fallback.generate,
+                    15.0,
+                    messages=messages,
+                    model=fallback.supported_models[0],
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **extra_kwargs,
+                )
+                if getattr(fallback_resp, "finish_reason", None) == "unconfigured":
+                    logger.warning(f"Skipping unconfigured failover provider {fallback.name}")
+                    continue
+                from src.infrastructure.ai.telemetry import record_llm_telemetry
+
+                if hasattr(fallback_resp, "provider_name"):
+                    record_llm_telemetry(
+                        fallback_resp, user_id=user_id, task_type=task_type.value if task_type else None
                     )
-                    if getattr(fallback_resp, "finish_reason", None) == "unconfigured":
-                        logger.warning(f"Skipping unconfigured failover provider {fallback.name}")
-                        continue
-                    from src.infrastructure.ai.telemetry import record_llm_telemetry
+                return fallback_resp
+            except Exception as e_fallback:
+                logger.error(f"Failover to {fallback.name} also failed: {sanitize_provider_error(e_fallback)}")
 
-                    if hasattr(fallback_resp, "provider_name"):
-                        record_llm_telemetry(
-                            fallback_resp, user_id=user_id, task_type=task_type.value if task_type else None
-                        )
-                    return fallback_resp
-                except Exception as e_fallback:
-                    logger.error(f"Failover to {fallback.name} also failed: {e_fallback}")
-
-            msg = "All available LLM providers failed."
-            raise ServiceUnavailableException(msg) from e
+        msg = "All available LLM providers failed."
+        raise ServiceUnavailableException(msg) from original_error
 
     @staticmethod
     def _record_stream_usage(
@@ -291,6 +335,20 @@ class AIGateway:
             is_estimated=True,
         )
 
+    @staticmethod
+    def _format_provider_error(provider_name: str, exc: Exception) -> str:
+        status_code = getattr(exc, "status_code", None)
+        if status_code in (401, 403):
+            return (
+                f"Your {provider_name.upper()} API key was rejected ({status_code}). "
+                "Verify your key permissions or switch providers in Settings."
+            )
+        if status_code == 429:
+            return f"Your {provider_name.upper()} API key hit a rate or quota limit (429). Please retry later."
+        if isinstance(exc, ServiceUnavailableException):
+            return str(exc)
+        return f"AI provider '{provider_name}' is unavailable: {sanitize_provider_error(exc)}"
+
     async def generate_stream(
         self,
         messages: list[LLMMessage],
@@ -300,6 +358,8 @@ class AIGateway:
         temperature: float = 0.7,
         max_tokens: int = 1000,
         user_id: str | None = None,
+        api_key_override: str | None = None,
+        strict_provider: bool = False,
     ) -> AsyncGenerator[str, None]:
         """Stream generation response tokens through resolved provider strategy."""
         resolved_provider, resolved_model = self.resolve_provider_and_model(
@@ -307,43 +367,42 @@ class AIGateway:
             provider_override=provider,
             model_override=model,
         )
-
         breaker = breaker_registry.get_breaker(resolved_provider.name)
         max_retries = 3
         base_delay = 1.0
         stream_started = False
 
         for attempt in range(max_retries + 1):
-            if not breaker.can_execute():
+            if not strict_provider and api_key_override is None and not breaker.can_execute():
                 logger.error(f"Circuit OPEN for provider {resolved_provider.name}.")
                 if stream_started:
-                    open_msg = "Stream interrupted and circuit is OPEN."
-                    raise StreamInterruptedException(open_msg)
-                unavail_msg = f"Provider {resolved_provider.name} circuit is OPEN."
-                raise ProviderUnavailableException(unavail_msg)
+                    interrupted_circuit_msg = "Stream interrupted and circuit is OPEN."
+                    raise StreamInterruptedException(interrupted_circuit_msg)
+                unavail_circuit_msg = f"Provider {resolved_provider.name} circuit is OPEN."
+                raise ProviderUnavailableException(unavail_circuit_msg)
 
             try:
+                stream_kwargs: dict[str, Any] = (
+                    {"api_key_override": api_key_override} if api_key_override is not None else {}
+                )
                 gen = resolved_provider.generate_stream(
                     messages=messages,
                     model=resolved_model,
                     temperature=temperature,
                     max_tokens=max_tokens,
+                    **stream_kwargs,
                 )
-
                 full_stream_chunks: list[str] = []
                 start_stream_time = time.perf_counter()
 
-                try:
-                    first_chunk = await asyncio.wait_for(gen.__anext__(), timeout=10.0)
-                    stream_started = True
-                    breaker.record_success()
-                    full_stream_chunks.append(first_chunk)
-                    yield first_chunk
-                except StopAsyncIteration:
+                first_chunk = await self._await_first_chunk(gen)
+                if first_chunk is None:
                     breaker.record_success()
                     return
-                except TimeoutError as timeout_err:
-                    raise openai.APITimeoutError(request=None) from timeout_err  # type: ignore[arg-type]
+                stream_started = True
+                breaker.record_success()
+                full_stream_chunks.append(first_chunk)
+                yield first_chunk
 
                 async for chunk in gen:
                     full_stream_chunks.append(chunk)
@@ -355,35 +414,75 @@ class AIGateway:
                 )
                 return
 
+            except asyncio.CancelledError:
+                logger.info(f"Stream cancelled for provider={resolved_provider.name}, user_id={user_id}")
+                raise
             except Exception as e_actual:
-                e: Exception = (
-                    openai.APITimeoutError(request=None)  # type: ignore[arg-type]
-                    if isinstance(e_actual, asyncio.TimeoutError)
-                    else e_actual
+                delay = await self._handle_stream_error(
+                    e_actual=e_actual,
+                    provider_name=resolved_provider.name,
+                    breaker=breaker,
+                    attempt=attempt,
+                    max_retries=max_retries,
+                    base_delay=base_delay,
+                    stream_started=stream_started,
+                    api_key_override=api_key_override,
+                    strict_provider=strict_provider,
                 )
-                status_code = getattr(e, "status_code", "N/A")
-                logger.error(
-                    f"Provider stream failure. provider_name={resolved_provider.name}, "
-                    f"attempt_number={attempt + 1}, stream_started={stream_started}, "
-                    f"status_code={status_code}, error={e}"
-                )
-                breaker.record_failure()
-
-                if stream_started:
-                    logger.error("Stream failed mid-flight. Cannot retry.")
-                    interrupted_msg = "Stream interrupted mid-flight."
-                    raise StreamInterruptedException(interrupted_msg) from e
-
-                if attempt == max_retries or not self._is_retryable_error(e):
-                    raise
-
-                retry_after = self._get_retry_after(e)
-                delay = retry_after if retry_after > 0 else (base_delay * (2**attempt)) + random.uniform(0, 1)
-                logger.info(f"Retrying provider {resolved_provider.name} stream in {delay:.2f}s...")
                 await asyncio.sleep(delay)
 
-        exhausted_msg = "Stream generation failed after retries."
-        raise ServiceUnavailableException(exhausted_msg)
+        exhausted_stream_msg = "Stream generation failed after retries."
+        raise ServiceUnavailableException(exhausted_stream_msg)
+
+    @staticmethod
+    async def _await_first_chunk(gen: AsyncGenerator[str, None]) -> str | None:
+        try:
+            return await asyncio.wait_for(gen.__anext__(), timeout=15.0)
+        except StopAsyncIteration:
+            return None
+        except TimeoutError as timeout_err:
+            raise openai.APITimeoutError(request=None) from timeout_err  # type: ignore[arg-type]
+
+    async def _handle_stream_error(
+        self,
+        e_actual: Exception,
+        provider_name: str,
+        breaker: Any,
+        attempt: int,
+        max_retries: int,
+        base_delay: float,
+        stream_started: bool,
+        api_key_override: str | None,
+        strict_provider: bool,
+    ) -> float:
+        e: Exception = (
+            openai.APITimeoutError(request=None)  # type: ignore[arg-type]
+            if isinstance(e_actual, asyncio.TimeoutError)
+            else e_actual
+        )
+        status_code = getattr(e, "status_code", "N/A")
+        logger.error(
+            f"Provider stream failure. provider_name={provider_name}, "
+            f"attempt_number={attempt + 1}, stream_started={stream_started}, "
+            f"status_code={status_code}, error={sanitize_provider_error(e)}"
+        )
+        if api_key_override is None:
+            breaker.record_failure()
+
+        if stream_started:
+            logger.error("Stream failed mid-flight. Cannot retry.")
+            midflight_msg = "Stream interrupted mid-flight."
+            raise StreamInterruptedException(midflight_msg) from e
+
+        if attempt == max_retries or not self._is_retryable_error(e):
+            if strict_provider or api_key_override is not None or isinstance(e, RuntimeError):
+                raise ServiceUnavailableException(self._format_provider_error(provider_name, e)) from e
+            raise e
+
+        retry_after = self._get_retry_after(e)
+        delay = retry_after if retry_after > 0 else (base_delay * (2**attempt)) + random.uniform(0, 1)
+        logger.info(f"Retrying provider {provider_name} stream in {delay:.2f}s...")
+        return delay
 
 
 ai_gateway = AIGateway(default_provider=settings.ai_default_provider)

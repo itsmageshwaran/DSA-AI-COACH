@@ -6,7 +6,7 @@ WORKDIR /app
 RUN pip install poetry
 
 # Copy dependency files
-COPY pyproject.toml ./
+COPY pyproject.toml poetry.lock ./
 
 # Copy application code before install so poetry can find it
 COPY src/ src/
@@ -23,8 +23,8 @@ RUN poetry config virtualenvs.create false \
 COPY run.sh .
 RUN chmod +x run.sh
 
-# Expose default port (Hugging Face Spaces uses 7860)
-EXPOSE 7860
+# Expose default port (configurable via PORT env var)
+EXPOSE 8000
 
 # Start the application
 CMD ["./run.sh"]

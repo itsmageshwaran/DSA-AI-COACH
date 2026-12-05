@@ -36,9 +36,10 @@ interface SavedSessionItem {
   concept?: string;
 }
 
-function getSavedSession(): SavedSessionItem | null {
+function getSavedSession(userId?: string): SavedSessionItem | null {
+  if (!userId) return null;
   try {
-    const raw = localStorage.getItem('dsa_last_problem');
+    const raw = localStorage.getItem(`dsa_last_problem_${userId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedSessionItem>;
     return parsed?.id && parsed?.title ? { id: parsed.id, title: parsed.title, concept: parsed.concept } : null;
@@ -58,7 +59,7 @@ export function DashboardPage() {
   const [isRefreshingDigest, setIsRefreshingDigest] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [lastSession] = useState<SavedSessionItem | null>(() => getSavedSession());
+  const lastSession = getSavedSession(user?.id);
 
   const browserTz = typeof Intl !== 'undefined'
     ? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')

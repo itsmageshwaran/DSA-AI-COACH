@@ -9,6 +9,7 @@ on:
 jobs:
   backend:
     name: Backend Lint, Tests & Eval Gate
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
       redis:
@@ -28,11 +29,13 @@ jobs:
       - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest pytest-asyncio httpx ruff mypy
+          pip install -r requirements.txt pytest pytest-asyncio pytest-timeout==2.4.0 httpx ruff mypy
       - name: Run Ruff lint
         run: python -m ruff check src
+      - name: Typecheck backend
+        run: python -m mypy --follow-imports=silent src/
       - name: Run Pytest suite
-        run: python -m pytest tests/ -q
+        run: python -m pytest tests/ -q -x --timeout=60 --timeout-method=thread --durations=10
       - name: Run deterministic LLM eval gate (mock mode)
         run: python -m src.infrastructure.ai.evals.runner --mode mock --judge deterministic --output evals/reports/ci-mock-eval.json
 
@@ -50,11 +53,45 @@ jobs:
         run: npm --prefix frontend ci
       - name: Lint frontend
         run: npm --prefix frontend run lint
+      - name: Test tutor boundaries and deterministic lesson
+        run: |
+          node frontend/tests/stability.test.cjs
+          node frontend/tests/fruit-walkthrough.test.cjs
       - name: Typecheck & build frontend
         run: npm --prefix frontend run build
 
+  miss-minutes-browser:
+    name: Miss Minutes Browser Interaction Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend and pinned browser runner
+        run: |
+          npm --prefix frontend ci
+          npm install --prefix "$RUNNER_TEMP/miss-minutes-browser" --no-save --package-lock=false playwright@1.60.0
+          node "$RUNNER_TEMP/miss-minutes-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Build browser verification entry
+        run: node frontend/tests/build-miss-minutes-browser.mjs
+      - name: Verify desktop and mobile lesson interactions
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ runner.temp }}/miss-minutes-browser/node_modules/playwright
+        run: node frontend/tests/verify-miss-minutes.cjs
+      - name: Save rendered character and session evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miss-minutes-browser-evidence
+          path: scratch/miss-minutes-evidence/
+          retention-days: 14
+
   containers:
-    name: Container Image Build Validation
+    name: Container Build & Runtime Smoke
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
@@ -63,3 +100,34 @@ jobs:
         run: docker build -t dsa-ai-coach-backend:ci .
       - name: Build frontend Docker image
         run: docker build -t dsa-ai-coach-frontend:ci -f frontend/Dockerfile frontend
+      - name: Boot images and verify frontend proxy to backend
+        run: |
+          set -euo pipefail
+          docker network create dsa-ci-network
+          cleanup() {
+            docker rm -f dsa-ci-backend dsa-ci-frontend dsa-ci-redis >/dev/null 2>&1 || true
+            docker network rm dsa-ci-network >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name dsa-ci-redis --network dsa-ci-network redis:7-alpine
+          docker run -d --name dsa-ci-backend --network dsa-ci-network --network-alias web \
+            -p 127.0.0.1:18000:8000 \
+            -e DSA_DATABASE_URL=sqlite+aiosqlite:////tmp/dsa-ci.db \
+            -e DSA_REDIS_URL=redis://dsa-ci-redis:6379/0 \
+            -e PORT=8000 \
+            dsa-ai-coach-backend:ci
+          docker run -d --name dsa-ci-frontend --network dsa-ci-network \
+            -p 127.0.0.1:15173:80 dsa-ai-coach-frontend:ci
+          for attempt in $(seq 1 30); do
+            if curl --max-time 3 -fsS http://127.0.0.1:15173/health/live | grep -q '"alive"'; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs dsa-ci-backend
+              docker logs dsa-ci-frontend
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --max-time 3 -fsS http://127.0.0.1:18000/health/ready | grep -q '"ready"'
+          curl --max-time 3 -fsS http://127.0.0.1:15173/ | grep -q '<div id="root"'
