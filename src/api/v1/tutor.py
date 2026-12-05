@@ -17,6 +17,8 @@ from src.domain.learning.models import Exercise
 from src.infrastructure.agents.orchestrator import agent_orchestrator
 from src.infrastructure.agents.state import AgentState
 from src.infrastructure.agents.tutor_service import tutor_service
+from src.infrastructure.ai.circuit_breaker import ProviderUnavailableException
+from src.infrastructure.ai.gateway import ServiceUnavailableException, StreamInterruptedException
 from src.infrastructure.ai.guardrails.input_guard import input_guardrail
 from src.infrastructure.ai.structured_output import StructuredOutputValidationError
 from src.infrastructure.database.session import AsyncSessionFactory
@@ -247,6 +249,24 @@ class TutorConnectionManager:
                     "fallback_guidance": (
                         "Trace your base cases and loop termination manually while the coaching service recovers."
                     ),
+                }
+            )
+            await websocket.send_json({"event": "stream_end", "action": action})
+        except (ServiceUnavailableException, ProviderUnavailableException) as e:
+            logger.warning(f"AI unavailable for action '{action}': {e}")
+            await websocket.send_json(
+                {
+                    "error": "AI unavailable: the configured AI provider is unauthorized or unreachable.",
+                    "code": "AI_UNAVAILABLE",
+                }
+            )
+            await websocket.send_json({"event": "stream_end", "action": action})
+        except StreamInterruptedException as e:
+            logger.warning(f"Stream interrupted for action '{action}': {e}")
+            await websocket.send_json(
+                {
+                    "error": "AI stream interrupted before completion. Reconnect or try again.",
+                    "code": "STREAM_INTERRUPTED",
                 }
             )
             await websocket.send_json({"event": "stream_end", "action": action})

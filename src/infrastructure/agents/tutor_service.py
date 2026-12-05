@@ -14,7 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.learning.models import TutorSession
-from src.infrastructure.ai.gateway import ai_gateway
+from src.infrastructure.ai.circuit_breaker import ProviderUnavailableException
+from src.infrastructure.ai.gateway import ServiceUnavailableException, ai_gateway
 from src.infrastructure.ai.guardrails.input_guard import input_guardrail
 from src.infrastructure.rag.retriever import rag_retriever
 from src.infrastructure.ai.schemas import LLMMessage, TaskType
@@ -253,6 +254,8 @@ class TutorService:
                 await self._append_message(session_id, "assistant", turn_record)
                 return coaching, retrieved_docs
 
+            except (ServiceUnavailableException, ProviderUnavailableException):
+                raise
             except (StructuredOutputValidationError, Exception) as err:
                 logger.warning(f"Structured output validation failed on attempt {attempt + 1}: {err}")
                 if attempt == 0:

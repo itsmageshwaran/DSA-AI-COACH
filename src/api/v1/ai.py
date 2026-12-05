@@ -11,6 +11,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.auth.models import User
+from src.infrastructure.ai.circuit_breaker import ProviderUnavailableException
+from src.infrastructure.ai.gateway import ServiceUnavailableException, StreamInterruptedException
 from src.infrastructure.database.dependencies import get_db_session
 from src.modules.auth.dependencies import get_current_active_user
 from src.modules.billing.rate_limit import rate_limit
@@ -73,9 +75,14 @@ async def generate_stream(
     """Stream AI token generation response using Server-Sent Events (SSE)."""
 
     async def sse_event_generator() -> AsyncGenerator[str, None]:
-        async for chunk in ai_service.generate_stream(user_id=current_user.id, request=request, session=db):
-            yield f"data: {chunk}\n\n"
-        yield "data: [DONE]\n\n"
+        try:
+            async for chunk in ai_service.generate_stream(user_id=current_user.id, request=request, session=db):
+                yield f"data: {chunk}\n\n"
+            yield "data: [DONE]\n\n"
+        except (ServiceUnavailableException, ProviderUnavailableException):
+            yield 'event: error\ndata: {"error": "AI unavailable", "code": "AI_UNAVAILABLE"}\n\n'
+        except StreamInterruptedException:
+            yield 'event: error\ndata: {"error": "Stream interrupted", "code": "STREAM_INTERRUPTED"}\n\n'
 
     return StreamingResponse(sse_event_generator(), media_type="text/event-stream")
 

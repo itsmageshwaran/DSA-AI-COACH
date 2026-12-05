@@ -8,6 +8,8 @@ from pydantic import ValidationError
 from starlette.responses import JSONResponse
 
 from src.core.logging.logger import logger
+from src.infrastructure.ai.circuit_breaker import ProviderUnavailableException
+from src.infrastructure.ai.gateway import ServiceUnavailableException
 
 
 class ApplicationException(Exception):
@@ -72,10 +74,22 @@ def unhandled_exception_handler(request: Request, exc: Exception) -> JSONRespons
     return _error_response("Internal server error", status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def ai_unavailable_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Handle AI provider unavailability without masking or returning 500."""
+    req_id = getattr(request.state, "request_id", None)
+    logger.warning("AI provider unavailable: {}", exc, request_id=req_id)
+    return _error_response(
+        "AI unavailable: the configured AI provider is unauthorized or unreachable.",
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers to FastAPI application."""
     app.add_exception_handler(HTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(ValidationError, pydantic_validation_handler)  # type: ignore[arg-type]
     app.add_exception_handler(ApplicationException, application_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(ServiceUnavailableException, ai_unavailable_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(ProviderUnavailableException, ai_unavailable_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, unhandled_exception_handler)

@@ -83,7 +83,16 @@ export function useTutorWebSocket(problemId: string, ownerId?: string) {
   }, []);
 
   const addNotice = useCallback((text: string) => {
-    setMessages((prev) => [...prev, { id: crypto.randomUUID(), sender: 'ai', text }]);
+    setMessages((prev) => {
+      const next = [...prev];
+      const last = next[next.length - 1];
+      if (last && last.sender === 'ai' && last.text === '') {
+        next[next.length - 1] = { ...last, text };
+        return next;
+      }
+      next.push({ id: crypto.randomUUID(), sender: 'ai', text });
+      return next;
+    });
   }, []);
 
   // Load persisted tutor session continuity on mount/problem switch
@@ -177,40 +186,21 @@ export function useTutorWebSocket(problemId: string, ownerId?: string) {
             data.code === 'RATE_LIMIT_EXCEEDED' && data.retry_after
               ? ` (Retry after ${data.retry_after}s)`
               : '';
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: Date.now().toString(),
-              sender: 'ai',
-              text: `⚠️ **Notice**: ${data.error}${extra}`,
-            },
-          ]);
+          addNotice(`⚠️ **Notice**: ${data.error}${extra}`);
           return;
         }
 
         if (data.event === 'guardrail_warning') {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: Date.now().toString(),
-              sender: 'ai',
-              text: `🛡️ **Safety Guardrail**: ${data.message}`,
-            },
-          ]);
+          addNotice(`🛡️ **Safety Guardrail**: ${data.message}`);
           return;
         }
 
         if (data.event === 'structured_coaching_error') {
           finishRequest();
           setCoachError('AI coaching is unavailable.');
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: Date.now().toString(),
-              sender: 'ai',
-              text: `⚠️ **Coaching Notice**: ${data.error}${data.fallback_guidance ? `\n\n💡 **Fallback Guidance**: ${data.fallback_guidance}` : ''}`,
-            },
-          ]);
+          addNotice(
+            `⚠️ **Coaching Notice**: ${data.error}${data.fallback_guidance ? `\n\n💡 **Fallback Guidance**: ${data.fallback_guidance}` : ''}`,
+          );
           return;
         }
 
