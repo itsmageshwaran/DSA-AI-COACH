@@ -90,6 +90,6 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(ValidationError, pydantic_validation_handler)  # type: ignore[arg-type]
     app.add_exception_handler(ApplicationException, application_exception_handler)  # type: ignore[arg-type]
-    app.add_exception_handler(ServiceUnavailableException, ai_unavailable_exception_handler)  # type: ignore[arg-type]
-    app.add_exception_handler(ProviderUnavailableException, ai_unavailable_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(ServiceUnavailableException, ai_unavailable_exception_handler)
+    app.add_exception_handler(ProviderUnavailableException, ai_unavailable_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
