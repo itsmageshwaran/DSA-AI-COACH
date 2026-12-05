@@ -52,6 +52,7 @@ services:
       - DSA_MONGODB_URL=mongodb://mongo:27017
       - DSA_MONGODB_DB_NAME=dsa_ai_coach_analytics
       - DSA_ENVIRONMENT=development
+      - DSA_SEED_CURRICULUM=1
     env_file:
       - path: .env
         required: false

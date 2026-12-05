@@ -114,8 +114,8 @@ jobs:
             -p 127.0.0.1:18000:8000 \
             -e DSA_DATABASE_URL=sqlite+aiosqlite:////tmp/dsa-ci.db \
             -e DSA_REDIS_URL=redis://dsa-ci-redis:6379/0 \
-            dsa-ai-coach-backend:ci \
-            python -m uvicorn src.main:app --host 0.0.0.0 --port 8000
+            -e PORT=8000 \
+            dsa-ai-coach-backend:ci
           docker run -d --name dsa-ci-frontend --network dsa-ci-network \
             -p 127.0.0.1:15173:80 dsa-ai-coach-frontend:ci
           for attempt in $(seq 1 30); do
@@ -129,5 +129,5 @@ jobs:
             fi
             sleep 2
           done
-          curl --max-time 3 -fsS http://127.0.0.1:18000/health/live | grep -q '"alive"'
+          curl --max-time 3 -fsS http://127.0.0.1:18000/health/ready | grep -q '"ready"'
           curl --max-time 3 -fsS http://127.0.0.1:15173/ | grep -q '<div id="root"'
