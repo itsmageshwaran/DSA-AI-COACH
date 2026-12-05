@@ -254,4 +254,81 @@ export const platformApi = {
     }
     return res.json();
   },
+
+  // BYOK AI Provider Credentials
+  getByokSettings: async (): Promise<{
+    credentials: Array<{
+      id: string;
+      provider: 'nim' | 'openai';
+      masked_key: string;
+      model: string;
+      is_active: boolean;
+      updated_at: string;
+    }>;
+    providers: Array<{
+      provider: 'nim' | 'openai';
+      label: string;
+      models: string[];
+      default_model: string;
+    }>;
+    active_provider: 'nim' | 'openai' | null;
+    active_model: string | null;
+  }> => {
+    const res = await fetchWithAuth('/ai/credentials');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || err.detail || 'Failed to load AI provider settings');
+    }
+    return res.json();
+  },
+
+  upsertByokCredential: async (payload: {
+    provider: 'nim' | 'openai';
+    api_key: string;
+    model?: string;
+    activate?: boolean;
+  }) => {
+    const res = await fetchWithAuth('/ai/credentials', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || err.detail || 'Failed to save API key');
+    }
+    return res.json();
+  },
+
+  deleteByokCredential: async (provider: 'nim' | 'openai'): Promise<void> => {
+    const res = await fetchWithAuth(`/ai/credentials/${encodeURIComponent(provider)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || err.detail || 'Failed to delete API key');
+    }
+  },
+
+  testByokCredential: async (payload: {
+    provider: 'nim' | 'openai';
+    model?: string;
+    api_key?: string;
+  }): Promise<{
+    ok: boolean;
+    provider: string;
+    model: string;
+    status_code: number | null;
+    message: string;
+    latency_ms: number;
+  }> => {
+    const res = await fetchWithAuth('/ai/credentials/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || err.detail || 'Connection test failed');
+    }
+    return res.json();
+  },
 };

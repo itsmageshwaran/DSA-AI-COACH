@@ -39,6 +39,7 @@ class BaseLLMProvider(ABC):
         max_tokens: int = 1000,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        api_key_override: str | None = None,
     ) -> LLMResponse:
         """Generate complete LLM response asynchronously."""
 
@@ -49,5 +50,6 @@ class BaseLLMProvider(ABC):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        api_key_override: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream LLM response tokens asynchronously."""

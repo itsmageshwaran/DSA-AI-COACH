@@ -11,6 +11,7 @@ from openai import AsyncOpenAI, AsyncStream, BadRequestError
 from openai.types.chat import ChatCompletionChunk
 
 from src.core.config.settings import settings
+from src.core.security.crypto import sanitize_provider_error
 from src.infrastructure.ai.providers.base import BaseLLMProvider, ToolCallingUnsupportedError
 from src.infrastructure.ai.providers.nim_provider import _parse_tool_calls, _serialize_messages
 from src.infrastructure.ai.schemas import LLMMessage, LLMResponse
@@ -39,8 +40,8 @@ class OpenAILLMProvider(BaseLLMProvider):
         selected = (model or self.supported_models[1]).lower()
         return selected in self._TOOL_CAPABLE_MODELS
 
-    def _get_client(self) -> AsyncOpenAI | None:
-        key = (settings.openai_api_key or "").strip()
+    def _get_client(self, api_key_override: str | None = None) -> AsyncOpenAI | None:
+        key = (api_key_override if api_key_override is not None else settings.openai_api_key or "").strip()
         if not key or key == "mock-key":
             return None
         return AsyncOpenAI(api_key=key)
@@ -53,11 +54,12 @@ class OpenAILLMProvider(BaseLLMProvider):
         max_tokens: int = 1000,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        api_key_override: str | None = None,
     ) -> LLMResponse:
         """Generate response via OpenAI API or report unconfigured fallback cleanly."""
         start_time = time.perf_counter()
         selected_model = model or "gpt-4o-mini"
-        client = self._get_client()
+        client = self._get_client(api_key_override)
 
         if not client:
             user_prompt = next((m.content for m in reversed(messages) if m.role == "user"), "")
@@ -103,9 +105,12 @@ class OpenAILLMProvider(BaseLLMProvider):
             )
         except BadRequestError as e:
             if tools and "tool" in str(e).lower():
-                err_msg = f"OpenAI model '{selected_model}' rejected tool calls: {e}"
+                err_msg = f"OpenAI model '{selected_model}' rejected tool calls: {sanitize_provider_error(e)}"
                 raise ToolCallingUnsupportedError(err_msg) from e
-            logger.error(f"OpenAI bad request error: {e}")
+            logger.error(f"OpenAI bad request error: {sanitize_provider_error(e)}")
+            raise
+        except Exception as e:
+            logger.error(f"OpenAI generation error: {sanitize_provider_error(e)}")
             raise
 
     async def generate_stream(
@@ -114,15 +119,14 @@ class OpenAILLMProvider(BaseLLMProvider):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        api_key_override: str | None = None,
     ) -> AsyncGenerator[str, None]:
-        """Stream response tokens via OpenAI API or fallback."""
+        """Stream response tokens via OpenAI API."""
         selected_model = model or "gpt-4o-mini"
-        client = self._get_client()
+        client = self._get_client(api_key_override)
         if not client:
-            res = await self.generate(messages, model, temperature, max_tokens)
-            for token in res.content.split(" "):
-                yield token + " "
-            return
+            msg = "OpenAI API key is not configured."
+            raise RuntimeError(msg)
 
         stream = cast(
             AsyncStream[ChatCompletionChunk],

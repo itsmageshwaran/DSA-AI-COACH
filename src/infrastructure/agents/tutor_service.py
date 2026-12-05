@@ -212,11 +212,14 @@ class TutorService:
             execution_feedback=exec_str,
         )
 
-        # Load session history
+        # Load session history & resolve user BYOK credential
+        from src.modules.ai.byok_service import byok_service
+
         async with AsyncSessionFactory() as db:
             await self.get_or_create_session(
                 db, session_id, user_id, exercise_id=(context or {}).get("exercise_id")
             )
+            byok = await byok_service.resolve_user_credential(db, user_id)
 
         messages = [
             LLMMessage(role="system", content=sys_prompt),
@@ -235,9 +238,13 @@ class TutorService:
                 response = await self.gateway.generate(
                     messages=messages,
                     task_type=TaskType.SOCRATIC_TUTOR,
+                    provider=byok.provider if byok else None,
+                    model=byok.model if byok else None,
                     temperature=0.3,
                     max_tokens=600,
                     user_id=user_id,
+                    api_key_override=byok.api_key if byok else None,
+                    strict_provider=byok is not None,
                 )
                 raw_output = response.content
                 coaching = parse_and_validate_structured_output(raw_output, SocraticCoachingOutput)
@@ -290,11 +297,14 @@ class TutorService:
         context: dict[str, Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream general agent text response tokens over streaming connection."""
+        from src.modules.ai.byok_service import byok_service
+
         async with AsyncSessionFactory() as db:
             tutor_session = await self.get_or_create_session(
                 db, session_id, user_id, exercise_id=(context or {}).get("exercise_id")
             )
             history = json.loads(tutor_session.messages_json)
+            byok = await byok_service.resolve_user_credential(db, user_id)
 
         if context:
             system_prompt += f"\nContext:\n{json.dumps(context, indent=2)}"
@@ -307,13 +317,22 @@ class TutorService:
         await self._append_message(session_id, "user", user_prompt)
 
         full_response = ""
-        async for chunk in self.gateway.generate_stream(
-            messages=messages,
-            task_type=TaskType.SOCRATIC_TUTOR,
-            user_id=user_id,
-        ):
-            full_response += chunk
-            yield chunk
+        try:
+            async for chunk in self.gateway.generate_stream(
+                messages=messages,
+                task_type=TaskType.SOCRATIC_TUTOR,
+                provider=byok.provider if byok else None,
+                model=byok.model if byok else None,
+                user_id=user_id,
+                api_key_override=byok.api_key if byok else None,
+                strict_provider=byok is not None,
+            ):
+                full_response += chunk
+                yield chunk
+        except asyncio.CancelledError:
+            if full_response.strip():
+                await self._append_message(session_id, "assistant", f"{full_response} [cancelled]")
+            raise
 
         await self._append_message(session_id, "assistant", full_response)
 

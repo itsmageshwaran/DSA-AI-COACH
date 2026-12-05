@@ -10,6 +10,7 @@ import { AuthPage, OAuthCallbackPage } from './pages/AuthPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { JsLabPage } from './pages/JsLabPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
 const MissMinutesPreviewPage = lazy(() => import('./pages/MissMinutesPreviewPage').then(module => ({ default: module.MissMinutesPreviewPage })));
 
@@ -34,6 +35,7 @@ function App() {
           <Route path="problems" element={<ProblemLibraryPage />} />
           <Route path="js-lab" element={<JsLabPage />} />
           <Route path="progress" element={<ProgressPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="coach" element={<Navigate to="/progress" replace />} />
         </Route>
 

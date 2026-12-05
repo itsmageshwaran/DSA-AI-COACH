@@ -50,15 +50,24 @@ class AIService:
             messages.append(LLMMessage(role="system", content=request.system_prompt))
         messages.append(LLMMessage(role="user", content=guardrail_result.sanitized_prompt))
 
+        from src.modules.ai.byok_service import byok_service
+
+        byok = await byok_service.resolve_user_credential(session, user_id, preferred_provider=request.provider)
+        target_provider = byok.provider if byok else request.provider
+        target_model = byok.model if (byok and not request.model) else request.model
+        api_key_override = byok.api_key if byok else None
+
         # 3. Generate response via AI Gateway
         response = await ai_gateway.generate(
             messages=messages,
             task_type=request.task_type,
-            provider=request.provider,
-            model=request.model,
+            provider=target_provider,
+            model=target_model,
             temperature=request.temperature,
             max_tokens=request.max_tokens,
             user_id=user_id,
+            api_key_override=api_key_override,
+            strict_provider=byok is not None,
         )
 
         # 4. Consume tokens quota based on usage
@@ -102,12 +111,19 @@ class AIService:
             user_query=request.user_query,
         )
 
+        from src.modules.ai.byok_service import byok_service
+
+        byok = await byok_service.resolve_user_credential(session, user_id)
         response = await ai_gateway.generate(
             messages=messages,
             task_type=TaskType.SOCRATIC_TUTOR,
+            provider=byok.provider if byok else None,
+            model=byok.model if byok else None,
             temperature=0.6,
             max_tokens=500,
             user_id=user_id,
+            api_key_override=byok.api_key if byok else None,
+            strict_provider=byok is not None,
         )
 
         # Consume tokens quota
@@ -156,14 +172,23 @@ class AIService:
         # For this implementation, we will rely strictly on the `ai_requests` limit above for streaming
         # to avoid blocking the generator.
 
+        from src.modules.ai.byok_service import byok_service
+
+        byok = await byok_service.resolve_user_credential(session, user_id, preferred_provider=request.provider)
+        target_provider = byok.provider if byok else request.provider
+        target_model = byok.model if (byok and not request.model) else request.model
+        api_key_override = byok.api_key if byok else None
+
         async for chunk in ai_gateway.generate_stream(
             messages=messages,
             task_type=request.task_type,
-            provider=request.provider,
-            model=request.model,
+            provider=target_provider,
+            model=target_model,
             temperature=request.temperature,
             max_tokens=request.max_tokens,
             user_id=user_id,
+            api_key_override=api_key_override,
+            strict_provider=byok is not None,
         ):
             yield chunk
 

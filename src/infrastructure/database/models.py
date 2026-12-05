@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.domain.auth.models import OAuthAccount, RefreshToken, Role, User, UserProfile
+from src.domain.auth.models import OAuthAccount, RefreshToken, Role, User, UserAICredential, UserProfile
 from src.domain.billing.models import (
     AuditLog,
     BillingWebhookEvent,
@@ -69,6 +69,7 @@ __all__ = [
     "TutorSession",
     "UsageRecord",
     "User",
+    "UserAICredential",
     "UserAchievement",
     "UserProfile",
 ]

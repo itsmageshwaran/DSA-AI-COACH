@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -206,18 +207,23 @@ class TutorConnectionManager:
         context: dict[str, Any] | None = None,
     ) -> None:
         """Process incoming client message, dispatching structured or streaming response."""
-        if (msg.require_live or msg.learning_context) and (
-            tutor_service.gateway.default_provider_name == "mock"
-            or not (settings.nim_api_key or settings.openai_api_key)
-        ):
-            await websocket.send_json({
-                "error": (
-                    "AI coaching is unavailable. Configure an authorized inference provider. "
-                    "The walkthrough remains usable."
-                ),
-                "code": "AI_COACH_UNAVAILABLE",
-            })
-            return
+        if msg.require_live or msg.learning_context:
+            from src.modules.ai.byok_service import byok_service
+
+            async with AsyncSessionFactory() as db:
+                byok_cred = await byok_service.resolve_user_credential(db, user_id)
+            if byok_cred is None and (
+                tutor_service.gateway.default_provider_name == "mock"
+                or not (settings.nim_api_key or settings.openai_api_key)
+            ):
+                await websocket.send_json({
+                    "error": (
+                        "AI coaching is unavailable. Configure your NVIDIA NIM or OpenAI API key in Settings. "
+                        "The walkthrough remains usable."
+                    ),
+                    "code": "AI_COACH_UNAVAILABLE",
+                })
+                return
         action = msg.action
         code = msg.code
         if not code or not code.strip():
@@ -301,6 +307,109 @@ async def get_ws_user(token: str, session: Any) -> User | None:
         return None
 
 
+async def _prepare_ws_coaching_context(
+    websocket: WebSocket,
+    session: Any,
+    user: User,
+    raw_text: str,
+) -> tuple[TutorClientMessage, dict[str, Any]] | None:
+    """Validate incoming WS payload, enforce rate/quota limits, and build context."""
+    raw_data = json.loads(raw_text)
+    try:
+        client_msg = TutorClientMessage.model_validate(raw_data)
+    except ValidationError as val_err:
+        err_details = [f"{e['loc']}: {e['msg']}" for e in val_err.errors()]
+        await websocket.send_json({"error": f"Invalid message format: {'; '.join(err_details)}"})
+        return None
+
+    if client_msg.action in ("cancel", "interrupt"):
+        return client_msg, {}
+
+    if client_msg.exercise_id and not await session.scalar(
+        select(Exercise.id).where(Exercise.id == client_msg.exercise_id)
+    ):
+        await websocket.send_json({"error": "Exercise unavailable.", "code": "EXERCISE_NOT_FOUND"})
+        return None
+
+    rl_res = await check_rate_limit_key(
+        f"ws_tutor:{user.id}:{client_msg.action}",
+        requests=20,
+        window=60,
+    )
+    if not rl_res.allowed:
+        await websocket.send_json(
+            {
+                "error": "Rate limit exceeded for coaching actions. Please wait before retrying.",
+                "code": "RATE_LIMIT_EXCEEDED",
+                "retry_after": rl_res.retry_after,
+            }
+        )
+        return None
+
+    uow = UnitOfWork(session=session)
+    entitlement_service = EntitlementService(uow)
+    try:
+        await entitlement_service.consume_quota(
+            user_id=user.id,
+            resource="tutor_messages",
+            amount=1,
+            metadata_info={"action": client_msg.action},
+        )
+    except Exception as quota_err:
+        await websocket.send_json({"error": str(quota_err)})
+        return None
+
+    profile = getattr(user, "profile", None)
+    user_context = {
+        "exercise_id": client_msg.exercise_id,
+        "career_goal": profile.career_goal if profile else "General Software Engineering",
+        "experience_level": profile.experience_level if profile else "Beginner",
+        "preferred_language": profile.preferred_language if profile else "python",
+        "exercise_difficulty": client_msg.difficulty or "N/A",
+        "current_concept": client_msg.concept or "N/A",
+    }
+    return client_msg, user_context
+
+
+async def _cancel_task(task: asyncio.Task[None] | None) -> None:
+    """Cancel an active coaching task cleanly without propagating CancelledError."""
+    if task is not None and not task.done():
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            pass
+
+
+async def _run_ws_session_loop(websocket: WebSocket, session: Any, user: User) -> None:
+    """Receive and dispatch WebSocket coaching messages until disconnect."""
+    active_task: asyncio.Task[None] | None = None
+    try:
+        while True:
+            raw_text = await websocket.receive_text()
+            try:
+                prepared = await _prepare_ws_coaching_context(websocket, session, user, raw_text)
+                if prepared is None:
+                    continue
+                client_msg, user_context = prepared
+                if client_msg.action in ("cancel", "interrupt"):
+                    await _cancel_task(active_task)
+                    active_task = None
+                    await websocket.send_json({"event": "stream_cancelled", "action": client_msg.action})
+                    await websocket.send_json({"event": "stream_end", "action": client_msg.action})
+                    continue
+                await _cancel_task(active_task)
+                active_task = asyncio.create_task(
+                    manager.process_message(websocket, client_msg, user.id, context=user_context)
+                )
+            except json.JSONDecodeError:
+                await websocket.send_json({"error": "Invalid JSON format in payload."})
+    except WebSocketDisconnect:
+        await _cancel_task(active_task)
+        manager.disconnect(websocket)
+        logger.info(f"Disconnected WebSocket for user: {user.id}")
+
+
 @router.websocket("")
 async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
     """WebSocket endpoint for real-time Socratic coaching and code intelligence."""
@@ -318,71 +427,4 @@ async def websocket_tutor_endpoint(websocket: WebSocket) -> None:
 
         await manager.connect(websocket)
         logger.info(f"Accepted WebSocket connection for user: {user.id}")
-
-        try:
-            while True:
-                raw_text = await websocket.receive_text()
-                try:
-                    raw_data = json.loads(raw_text)
-                    try:
-                        client_msg = TutorClientMessage.model_validate(raw_data)
-                    except ValidationError as val_err:
-                        err_details = [f"{e['loc']}: {e['msg']}" for e in val_err.errors()]
-                        await websocket.send_json({"error": f"Invalid message format: {'; '.join(err_details)}"})
-                        continue
-
-                    if client_msg.exercise_id and not await session.scalar(
-                        select(Exercise.id).where(Exercise.id == client_msg.exercise_id)
-                    ):
-                        await websocket.send_json({"error": "Exercise unavailable.", "code": "EXERCISE_NOT_FOUND"})
-                        continue
-
-                    # WebSocket Action Rate Limit (distinct from daily usage quota)
-                    rl_res = await check_rate_limit_key(
-                        f"ws_tutor:{user.id}:{client_msg.action}",
-                        requests=20,
-                        window=60,
-                    )
-                    if not rl_res.allowed:
-                        await websocket.send_json(
-                            {
-                                "error": "Rate limit exceeded for coaching actions. Please wait before retrying.",
-                                "code": "RATE_LIMIT_EXCEEDED",
-                                "retry_after": rl_res.retry_after,
-                            }
-                        )
-                        continue
-
-                    # Entitlement Quota Check
-                    uow = UnitOfWork(session=session)
-                    entitlement_service = EntitlementService(uow)
-                    try:
-                        await entitlement_service.consume_quota(
-                            user_id=user.id,
-                            resource="tutor_messages",
-                            amount=1,
-                            metadata_info={"action": client_msg.action},
-                        )
-                    except Exception as quota_err:
-                        await websocket.send_json({"error": str(quota_err)})
-                        continue
-
-                    # Context derivation
-                    profile = getattr(user, "profile", None)
-                    user_context = {
-                        "exercise_id": client_msg.exercise_id,
-                        "career_goal": profile.career_goal if profile else "General Software Engineering",
-                        "experience_level": profile.experience_level if profile else "Beginner",
-                        "preferred_language": profile.preferred_language if profile else "python",
-                        "exercise_difficulty": client_msg.difficulty or "N/A",
-                        "current_concept": client_msg.concept or "N/A",
-                    }
-
-                    await manager.process_message(websocket, client_msg, user.id, context=user_context)
-
-                except json.JSONDecodeError:
-                    await websocket.send_json({"error": "Invalid JSON format in payload."})
-
-        except WebSocketDisconnect:
-            manager.disconnect(websocket)
-            logger.info(f"Disconnected WebSocket for user: {user.id}")
+        await _run_ws_session_loop(websocket, session, user)

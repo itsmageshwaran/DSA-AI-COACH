@@ -13,6 +13,7 @@ import {
   TerminalSquare,
   History,
   ArrowUpRight,
+  KeyRound,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../features/auth/AuthContext';
@@ -27,6 +28,7 @@ const NAVIGATION = [
   { name: 'Problems', to: '/problems', icon: Code2 },
   { name: 'JS Core Lab', to: '/js-lab', icon: TerminalSquare },
   { name: 'Analytics & Notes', to: '/progress', icon: TrendingUp },
+  { name: 'AI Settings', to: '/settings', icon: KeyRound },
 ];
 
 export interface LastProblemSnapshot {

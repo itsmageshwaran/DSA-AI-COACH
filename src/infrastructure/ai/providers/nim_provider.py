@@ -12,6 +12,7 @@ from openai import AsyncOpenAI, AsyncStream, BadRequestError
 from openai.types.chat import ChatCompletionChunk
 
 from src.core.config.settings import settings
+from src.core.security.crypto import sanitize_provider_error
 from src.infrastructure.ai.providers.base import BaseLLMProvider, ToolCallingUnsupportedError
 from src.infrastructure.ai.schemas import LLMMessage, LLMResponse, ToolCall
 
@@ -85,13 +86,14 @@ class NimLLMProvider(BaseLLMProvider):
         selected = (model or self.supported_models[0]).lower()
         return selected in self._TOOL_CAPABLE_MODELS
 
-    def _get_client(self) -> AsyncOpenAI | None:
+    def _get_client(self, api_key_override: str | None = None) -> AsyncOpenAI | None:
         """Get an initialized AsyncOpenAI client configured for NIM."""
-        if not settings.nim_api_key:
+        key = (api_key_override if api_key_override is not None else settings.nim_api_key or "").strip()
+        if not key:
             return None
         return AsyncOpenAI(
             base_url=settings.nim_base_url,
-            api_key=settings.nim_api_key,
+            api_key=key,
         )
 
     async def generate(
@@ -102,11 +104,12 @@ class NimLLMProvider(BaseLLMProvider):
         max_tokens: int = 1000,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        api_key_override: str | None = None,
     ) -> LLMResponse:
         """Generate response via NIM API with optional tool calling."""
         start_time = time.perf_counter()
         selected_model = model or self.supported_models[0]
-        client = self._get_client()
+        client = self._get_client(api_key_override)
 
         if not client:
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
@@ -156,12 +159,12 @@ class NimLLMProvider(BaseLLMProvider):
             )
         except BadRequestError as e:
             if tools and "tool" in str(e).lower():
-                err_msg = f"NIM model '{selected_model}' rejected tool calls: {e}"
+                err_msg = f"NIM model '{selected_model}' rejected tool calls: {sanitize_provider_error(e)}"
                 raise ToolCallingUnsupportedError(err_msg) from e
-            logger.error(f"NIM bad request error: {e}")
+            logger.error(f"NIM bad request error: {sanitize_provider_error(e)}")
             raise
         except Exception as e:
-            logger.error(f"NIM generation error: {e}")
+            logger.error(f"NIM generation error: {sanitize_provider_error(e)}")
             raise
 
     async def generate_stream(
@@ -170,14 +173,15 @@ class NimLLMProvider(BaseLLMProvider):
         model: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 1000,
+        api_key_override: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Stream response tokens via NIM API."""
         selected_model = model or self.supported_models[0]
-        client = self._get_client()
+        client = self._get_client(api_key_override)
 
         if not client:
-            yield "NIM Gateway (Fallback): API Key not configured."
-            return
+            msg = "NVIDIA NIM API key is not configured."
+            raise RuntimeError(msg)
 
         formatted_messages = _serialize_messages(messages)
 
@@ -202,5 +206,5 @@ class NimLLMProvider(BaseLLMProvider):
                     yield delta.content
 
         except Exception as e:
-            logger.error(f"NIM stream error: {e}")
+            logger.error(f"NIM stream error: {sanitize_provider_error(e)}")
             raise

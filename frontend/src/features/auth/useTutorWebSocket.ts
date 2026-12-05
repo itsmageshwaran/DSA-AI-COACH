@@ -283,6 +283,21 @@ export function useTutorWebSocket(problemId: string, ownerId?: string) {
             }
             return newMessages;
           });
+        } else if (data.event === 'stream_cancelled') {
+          currentAiMessageRef.current = '';
+          finishRequest();
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last && last.sender === 'ai') {
+              if (!last.text.trim()) {
+                next[next.length - 1] = { ...last, text: 'Stream cancelled.' };
+              } else if (!last.text.endsWith('[cancelled]')) {
+                next[next.length - 1] = { ...last, text: `${last.text} [cancelled]` };
+              }
+            }
+            return next;
+          });
         } else if (data.event === 'stream_end') {
           currentAiMessageRef.current = '';
           finishRequest();
@@ -437,6 +452,17 @@ export function useTutorWebSocket(problemId: string, ownerId?: string) {
     [pendingRef, sendMessage],
   );
 
+  const cancelStream = useCallback(() => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && pendingRef.current) {
+      try {
+        wsRef.current.send(JSON.stringify({ action: 'cancel', session_id: sessionId }));
+      } catch {
+        // Ignore send errors on closing socket
+      }
+    }
+    finishRequest();
+  }, [sessionId, finishRequest]);
+
   return {
     messages,
     status,
@@ -445,6 +471,7 @@ export function useTutorWebSocket(problemId: string, ownerId?: string) {
     restoredCount,
     coachError,
     reconnect: connect,
+    cancelStream,
     requestReview,
     askAction,
   };
